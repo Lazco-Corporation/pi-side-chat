@@ -15,7 +15,7 @@ import {
 import type { ThinkingLevel } from "./child.ts";
 
 /**
- * The model list of a side chat, and the thinking levels it steps through.
+ * The model list of a side chat (or its high-risk reviewer), and the thinking levels it steps through.
  *
  * The list opens over the side chat overlay. Typing filters it, so a long list of providers stays
  * quick to search, which `ctx.ui.select()` cannot do.
@@ -24,6 +24,7 @@ import type { ThinkingLevel } from "./child.ts";
 const VISIBLE_ROWS = 10;
 /** Model keys such as `<provider>/<group>/<model>` are long, so the key column gets room before the description. */
 const MAX_PRIMARY_COLUMN_WIDTH = 56;
+const FOLLOW_OPTION_VALUE = "__follow_side_chat_model__";
 
 export function modelKey(model: Pick<Model<Api>, "provider" | "id">): string {
   return `${model.provider}/${model.id}`;
@@ -36,12 +37,21 @@ export function nextThinkingLevel(model: Model<Api>, current: ThinkingLevel | un
   return levels[(index + 1) % levels.length] ?? "off";
 }
 
+export type ModelPickerResult = Model<Api> | "follow" | undefined;
+
 export interface ModelPickerOptions {
   theme: Theme;
   keybindings: KeybindingsManager;
   models: readonly Model<Api>[];
   current: Model<Api> | undefined;
-  done: (model: Model<Api> | undefined) => void;
+  title?: string;
+  /** Optional top item that resets a custom model back to following the side chat's model. */
+  followOption?: {
+    label: string;
+    description: string;
+    selected: boolean;
+  };
+  done: (result: ModelPickerResult) => void;
 }
 
 export class ModelPicker implements Component, Focusable {
@@ -49,7 +59,9 @@ export class ModelPicker implements Component, Focusable {
   private readonly keybindings: KeybindingsManager;
   private readonly models: readonly Model<Api>[];
   private readonly current: string | undefined;
-  private readonly done: (model: Model<Api> | undefined) => void;
+  private readonly title: string;
+  private readonly followOption: ModelPickerOptions["followOption"];
+  private readonly done: (result: ModelPickerResult) => void;
   private readonly input: Input;
   private list: SelectList;
   private matches = 0;
@@ -60,6 +72,8 @@ export class ModelPicker implements Component, Focusable {
     this.keybindings = options.keybindings;
     this.models = options.models;
     this.current = options.current ? modelKey(options.current) : undefined;
+    this.title = options.title ?? "Side chat model";
+    this.followOption = options.followOption;
     this.done = options.done;
     this.input = new Input({
       prompt: this.theme.fg("accent", "› "),
@@ -79,11 +93,20 @@ export class ModelPicker implements Component, Focusable {
   }
 
   private buildList(filter: string): SelectList {
-    const items: SelectItem[] = this.models.map((model) => {
+    const items: SelectItem[] = [];
+    if (this.followOption) {
+      items.push({
+        value: FOLLOW_OPTION_VALUE,
+        label: this.followOption.label,
+        description: this.followOption.selected ? "current" : this.followOption.description,
+      });
+    }
+    for (const model of this.models) {
       const key = modelKey(model);
-      return { value: key, label: key, description: key === this.current ? "current" : model.name };
-    });
-    const filtered = filter.trim().length === 0 ? items : fuzzyFilter(items, filter, (item) => item.value);
+      const isCurrent = !this.followOption?.selected && key === this.current;
+      items.push({ value: key, label: key, description: isCurrent ? "current" : model.name });
+    }
+    const filtered = filter.trim().length === 0 ? items : fuzzyFilter(items, filter, (item) => `${item.label} ${item.value}`);
     this.matches = filtered.length;
     const widest = Math.max(0, ...items.map((item) => visibleWidth(item.label)));
     const primaryWidth = Math.min(widest + 2, MAX_PRIMARY_COLUMN_WIDTH);
@@ -91,9 +114,18 @@ export class ModelPicker implements Component, Focusable {
       minPrimaryColumnWidth: primaryWidth,
       maxPrimaryColumnWidth: primaryWidth,
     });
-    const currentIndex = filtered.findIndex((item) => item.value === this.current);
-    if (currentIndex >= 0 && filter.trim().length === 0) list.setSelectedIndex(currentIndex);
-    list.onSelect = (item) => this.done(this.models.find((model) => modelKey(model) === item.value));
+    if (filter.trim().length === 0) {
+      const targetValue = this.followOption?.selected ? FOLLOW_OPTION_VALUE : this.current;
+      const currentIndex = filtered.findIndex((item) => item.value === targetValue);
+      if (currentIndex >= 0) list.setSelectedIndex(currentIndex);
+    }
+    list.onSelect = (item) => {
+      if (item.value === FOLLOW_OPTION_VALUE) {
+        this.done("follow");
+        return;
+      }
+      this.done(this.models.find((model) => modelKey(model) === item.value));
+    };
     list.onCancel = () => this.done(undefined);
     return list;
   }
@@ -120,7 +152,7 @@ export class ModelPicker implements Component, Focusable {
     const border = (text: string) => theme.fg("border", text);
     const innerWidth = Math.max(1, width - 4);
     const frameLine = (content: string) => `${border("│")} ${truncateToWidth(content, innerWidth, "", true)} ${border("│")}`;
-    const title = theme.fg("accent", theme.bold(" Side chat model "));
+    const title = theme.fg("accent", theme.bold(` ${this.title} `));
     const top = `${border("╭─")}${title}${border("─".repeat(Math.max(0, width - 4 - visibleWidth(title))))}${border("─╮")}`;
     const listLines = this.list.render(innerWidth);
     const hints = theme.fg("dim", "type to filter  ·  ↑↓ move  ·  enter choose  ·  esc cancel");

@@ -1,12 +1,13 @@
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
-import { DENIED_REASON, describeToolCall } from "./approval.ts";
+import { extractReviewBlockedReason } from "./reviewer.ts";
+import { describeToolCall } from "./toolCall.ts";
 
 /**
  * What the side chat overlay shows, built from the side chat's own session entries.
  * The entries it inherited from the main thread are not part of it.
  */
 
-export type ToolStatus = "running" | "done" | "error" | "denied" | "interrupted";
+export type ToolStatus = "running" | "done" | "error" | "blocked" | "interrupted";
 
 export type TranscriptItem =
   | { kind: "user"; key: string; text: string }
@@ -62,11 +63,12 @@ export function transcriptFromEntries(entries: readonly SessionEntry[], running:
       const item = toolItems.get(String(message.toolCallId));
       if (!item) continue;
       const resultText = textOf(message.content);
-      if (message.isError !== true) item.status = "done";
-      else if (resultText.trim() === DENIED_REASON) item.status = "denied";
-      else {
-        item.status = "error";
-        item.error = resultText;
+      if (message.isError !== true) {
+        item.status = "done";
+      } else {
+        const blockedReason = extractReviewBlockedReason(resultText);
+        item.status = blockedReason === undefined ? "error" : "blocked";
+        item.error = blockedReason ?? resultText;
       }
     }
   }
@@ -79,7 +81,7 @@ export function streamingText(message: unknown): string {
   return textOf((message as Record<string, unknown>).content);
 }
 
-/** The newest complete reply, for the copy key. */
+/** The newest complete reply, for the copy shortcut. */
 export function lastAssistantText(items: readonly TranscriptItem[]): string | undefined {
   for (let index = items.length - 1; index >= 0; index--) {
     const item = items[index];

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DENIED_REASON } from "../src/approval.ts";
+import { formatReviewBlockedReason } from "../src/reviewer.ts";
 import { titleFromQuestion } from "../src/sideChat.ts";
 import { lastAssistantText, transcriptFromEntries } from "../src/transcript.ts";
 import { assistant, customEntry, text, toolCall, toolResult, user } from "./helpers.ts";
@@ -9,18 +9,24 @@ test("the transcript shows the questions, the replies, and each call with its ou
   const entries = [
     user("Check the build"),
     customEntry("side-chat-context"),
-    assistant([text("Looking."), toolCall("1", "bash", { command: "make" }), toolCall("2", "write", { path: "a.ts" })]),
+    assistant([
+      text("Looking."),
+      toolCall("1", "bash", { command: "make" }),
+      toolCall("3", "bash", { command: "git push --force" }),
+    ]),
     toolResult("1", "make: *** error", true),
-    toolResult("2", DENIED_REASON, true),
+    toolResult("3", formatReviewBlockedReason("Unrequested force push."), true),
     assistant([text("The build fails.")]),
   ];
   const items = transcriptFromEntries(entries, false);
   assert.deepEqual(
     items.map((item) => (item.kind === "tool" ? `${item.kind}:${item.toolName}:${item.status}` : item.kind)),
-    ["user", "assistant", "tool:bash:error", "tool:write:denied", "assistant"],
+    ["user", "assistant", "tool:bash:error", "tool:bash:blocked", "assistant"],
   );
   const failed = items[2];
   assert.equal(failed?.kind === "tool" ? failed.error : undefined, "make: *** error");
+  const blocked = items[3];
+  assert.equal(blocked?.kind === "tool" ? blocked.error : undefined, "Unrequested force push.");
   assert.equal(lastAssistantText(items), "The build fails.");
 });
 

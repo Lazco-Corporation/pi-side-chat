@@ -2,7 +2,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { SideChatRegistry } from "./registry.ts";
 
 /**
- * `/side` and `/btw`: a side chat beside the main thread.
+ * `/side`, `/btw`, and `Ctrl+S`: a side chat beside the main thread.
  *
  * A side chat is an agent session of its own that starts from what the main thread knows.
  * It answers questions while the main agent keeps working, and nothing it says enters the main
@@ -28,4 +28,11 @@ export default function (pi: ExtensionAPI): void {
       },
     });
   }
+
+  pi.registerShortcut("ctrl+s", {
+    description: "Open side chats",
+    handler: async (ctx) => {
+      await registry.openFromShortcut(ctx);
+    },
+  });
 }

@@ -4,7 +4,7 @@ import type { SideChatState } from "./sideChat.ts";
 
 /**
  * What the main screen shows about the side chats while their overlays are closed: a widget above
- * the editor with one row for each side chat, and a footer note when one waits for an approval.
+ * the editor with one row for each side chat.
  */
 
 export const MAX_WIDGET_ROWS = 5;
@@ -19,8 +19,8 @@ export interface StatusLabel {
 /** `unread` is set when a run ended while the side chat's overlay was closed. */
 export function stateLabel(state: SideChatState, unread: boolean): StatusLabel {
   switch (state) {
-    case "approval":
-      return { text: "waits for approval", tone: "warning" };
+    case "reviewing":
+      return { text: "reviewing", tone: "warning" };
     case "starting":
       return { text: "starting", tone: "accent" };
     case "running":
@@ -44,7 +44,7 @@ export function statusKey(rows: readonly StatusRow[]): string {
 
 export function widgetLines(rows: readonly StatusRow[], theme: Theme, width: number): string[] {
   const shown = rows.slice(0, MAX_WIDGET_ROWS);
-  const lines = [theme.fg("muted", `Side chats (${rows.length}) · /side to open`)];
+  const lines = [theme.fg("muted", `Side chats (${rows.length}) · Ctrl+S or /side to open`)];
   for (const row of shown) {
     lines.push(`  ${theme.fg(row.label.tone, "◆")} ${row.title} ${theme.fg("dim", "·")} ${theme.fg(row.label.tone, row.label.text)}`);
   }
@@ -58,8 +58,4 @@ export function statusWidget(rows: readonly StatusRow[]): (tui: unknown, theme: 
     render: (width: number) => widgetLines(rows, theme, width),
     invalidate: () => {},
   });
-}
-
-export function approvalNote(title: string): string {
-  return `Side chat "${title}" waits for approval. Run /side to answer.`;
 }

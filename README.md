@@ -2,13 +2,13 @@
 
 # pi-side-chat
 
-Pi extension: `/side` and `/btw` open a side chat beside the main thread, with its own tools, model, and approvals.
+Pi extension: `/side`, `/btw`, and `Ctrl+S` open a side chat beside the main thread, with its own tools, model, and automatic high-risk reviewer.
 
 [![npm](https://img.shields.io/npm/v/@lazco/pi-side-chat)](https://www.npmjs.com/package/@lazco/pi-side-chat) [![License](https://img.shields.io/npm/l/@lazco/pi-side-chat)](LICENSE)
 
 <img src="https://lazco-public-15298932ec.pub.t4.txg1.lazco.cloud/pi-side-chat/demo.gif" width="720" alt="While the main agent works, the user types /btw with a question. A side chat overlay opens and answers, and the main agent keeps working behind it.">
 
-[Demo video](#demo-video) · [Installation](#installation) · [Usage](#usage) · [Approvals](#approvals) · [Bring back](#bring-back) · [Limitations](#limitations)
+[Demo video](#demo-video) · [Installation](#installation) · [Usage](#usage) · [High-risk review](#high-risk-review) · [Bring back](#bring-back) · [Limitations](#limitations)
 
 </div>
 
@@ -20,14 +20,17 @@ It starts from what the main thread knows, and it can read and change files in t
 
 - **The main agent keeps working.** A side chat runs as a separate agent session, so it does not interrupt the main run.
 - **It starts from the main thread.** It gets the main conversation, plus a digest of up to 8000 characters of what the main agent did since its last finished run. See [what the side chat reads](docs/how-it-works.md#what-the-side-chat-reads).
-- **Changes ask first.** The side chat has `read`, `grep`, `find`, `ls`, `bash`, `edit`, and `write`. Its first run asks before each `bash`, `edit`, and `write`. See [Approvals](#approvals).
-- **One key to bring back.** Press `b`, and the side chat goes into the next main message, at most 20000 characters. See [Bring back](#bring-back).
+- **Calls run at once, and a reviewer checks the risky ones.** Everyday calls run without a stop. A reviewer model checks the calls that can clash with the main agent or cannot be undone, such as `git stash`, `bun install`, or `rm`. See [High-risk review](#high-risk-review).
+- **Type at once.** Open a side chat with `Ctrl+S` or `/side`, and type in a multi-line editor. `Esc` or `Ctrl+S` closes it, and a run continues in the background.
+- **One shortcut to bring back.** Press `Ctrl+B`, and the side chat goes into the next main message, at most 20000 characters. See [Bring back](#bring-back).
 - **The main agent learns what changed.** It gets the names of the files that a side chat changed, and its first write to such a file is stopped. See [Side chat changes](#side-chat-changes).
 - **Several side chats, each with its own model.** They run side by side, and they are saved with the main session. See [Several side chats](#several-side-chats).
 
 ## Demo video
 
 The 60-second video shows the install, `/btw` while the main agent works, an approval, bring back, a second side chat with its own model, and the `/side` list.
+The video and the screenshots show version 0.2.
+Since 0.3, the overlay has other keys and a reviewer instead of approvals.
 Click the image to play the video.
 
 <a href="https://lazco-public-15298932ec.pub.t4.txg1.lazco.cloud/pi-side-chat/Demo.mp4"><img src="https://lazco-public-15298932ec.pub.t4.txg1.lazco.cloud/pi-side-chat/demo-poster.png" width="720" alt="A frame of the demo video. The side chat overlay answers which function reads the config file, while the main agent shows Working behind it."></a>
@@ -46,11 +49,16 @@ The list of user packages shows `npm:@lazco/pi-side-chat`.
 
 ## Usage
 
-| Command | What it does |
+| Command / Shortcut | What it does |
 | --- | --- |
+| `Ctrl+S` | The same as `/side`. In the overlay, `Ctrl+S` closes it. |
 | `/side <question>` | Starts a new side chat and asks the question. |
 | `/btw <question>` | The same as `/side <question>`. |
 | `/side` | Lists the side chats, so that you can open one, or start a new empty side chat. |
+
+Pi's own `Ctrl+S` actions are in the session and model pickers, and they still work there.
+At start, pi lists the shared key under `[Extension issues]` as `Extension shortcut conflict: 'ctrl+s'`.
+You can ignore this line.
 
 For example, while the main agent runs, type:
 
@@ -60,41 +68,39 @@ For example, while the main agent runs, type:
 
 An overlay opens over the chat, and the side chat answers there.
 The title of the overlay is the first line of your first question.
-The top right corner shows the model, the thinking level, and the permission mode.
+The top right corner shows the model, the thinking level, and the reviewer, for example `review:low`.
+When you chose a reviewer model, it shows `review:<model>@<effort>`, with `(fallback)` when that model has no key or login.
 The main agent continues, and your question does not go into the main session.
 
-<img src="https://lazco-public-15298932ec.pub.t4.txg1.lazco.cloud/pi-side-chat/side-chat.png" width="720" alt="The side chat overlay over a busy main thread. Its title is the question, the top right shows claude-sonnet-4-5, off, and ask, and the answer names loadConfig() in src/config.ts.">
+<img src="https://lazco-public-15298932ec.pub.t4.txg1.lazco.cloud/pi-side-chat/side-chat.png" width="720" alt="The side chat overlay of version 0.2 over a busy main thread. Its title is the question, the top right shows claude-sonnet-4-5, off, and ask, and the answer names loadConfig() in src/config.ts.">
 
 A side chat that never got a message goes away when you close it.
 
 ### Keys
 
-The overlay has a browse mode with one-letter keys, and an input line for typing.
+The editor is always open, so you can type at once.
 
 | Key | Action |
 | --- | --- |
-| `Tab` or `Enter` | Open the input line |
-| `y` / `n` | Approve or deny the call that waits |
-| `b` | Bring the side chat back to the main thread |
-| `p` | Switch the permission mode between `ask` and `auto` |
-| `m` | Choose the model of the side chat |
-| `t` | Step to the next thinking level |
-| `c` | Copy the newest reply as Markdown |
-| `d` | Delete the side chat, after a confirmation |
-| `↑` `↓` `j` `k`, mouse wheel | Scroll one line |
-| `PgUp` `PgDn` `Space` | Scroll one page |
-| `Home` `End` `g` `G` | Go to the top or the bottom |
-| Mouse drag | Select text and copy it, in fullscreen mode |
-| `Esc` | Stop the run, or close the overlay when nothing runs |
-| `q` | Close the overlay, and let the run continue in the background |
-
-In the input line, `Enter` sends the message, and `Esc` goes back to the keys with your text kept.
-A message that you send while the side chat runs waits until the run ends.
+| `Enter` | Send the message (queues after the current run if busy) |
+| `Shift+Enter`, `Ctrl+J`, or `\` + `Enter` | Insert a new line |
+| `Esc` or `Ctrl+S` | Close the overlay (a running side chat continues in the background) |
+| `Ctrl+C` | Clear the input box; when the input box is empty, stop a running side chat |
+| `Ctrl+B` | Bring the side chat back to the main thread. In this editor, `Ctrl+B` does not move the cursor left: use `←`. |
+| `Ctrl+L` | Choose the model of the side chat |
+| `Shift+Tab` | Step to the next thinking level of the side chat |
+| `Ctrl+R` | Step to the next high-risk reviewer effort (saved) |
+| `Alt+R` / `Ctrl+Shift+R` | Choose the high-risk reviewer model, or reset to follow the side chat model (saved) |
+| `Ctrl+X` | Copy the newest reply as Markdown |
+| `Ctrl+D` | Delete the side chat when the input box is empty (after confirmation) |
+| `PgUp` / `PgDn`, `Ctrl+↑` / `Ctrl+↓`, `Ctrl+Home` / `Ctrl+End`, mouse wheel | Scroll the transcript |
+| Mouse click (in input) | Move the cursor in the multi-line input |
+| Mouse drag (in transcript or input) | Select text and copy it, in fullscreen mode |
 
 ## Several side chats
 
 Each `/side <question>` starts a new side chat, and the side chats run side by side.
-`/side` alone lists them, with **New side chat** at the top.
+`Ctrl+S` or `/side` alone lists them, with **New side chat** at the top.
 
 <img src="https://lazco-public-15298932ec.pub.t4.txg1.lazco.cloud/pi-side-chat/side-chat-list.png" width="720" alt="The /side list with New side chat at the top and two idle side chats below it.">
 
@@ -103,7 +109,7 @@ While side chats exist, a widget above the editor lists each side chat with its 
 | State | Meaning |
 | --- | --- |
 | `running` | The side chat works on your message. |
-| `waits for approval` | A call waits for `y` or `n`. The footer of pi also shows this. |
+| `reviewing` | A high-risk tool call is being checked by the reviewer model. |
 | `new reply` | A run ended while its overlay was closed. |
 | `idle` | Nothing is new since you last looked. |
 
@@ -115,40 +121,51 @@ See [saved side chats](docs/how-it-works.md#saved-side-chats) for the files and 
 
 A new side chat uses the model and the thinking level of the main session at the time you open it.
 
-- Press `m` to choose another model. The list holds the models that have a key or a login. Type to filter the list, then press `Enter`.
-- Press `t` to step through the thinking levels that the model supports.
+- Press `Ctrl+L` to choose another model. The list holds the models that have a key or a login. Type to filter the list, then press `Enter`.
+- Press `Shift+Tab` to step through the thinking levels that the model supports.
 
-Both keys change only this side chat, from its next run.
+Both shortcuts change only this side chat, from its next run.
 The main session and your default model do not change.
-While the side chat runs, both keys wait: let the run end, or press `Esc` to stop it.
+While the side chat runs, both wait: let the run end, or press `Ctrl+C` (with an empty input box) to stop it.
 
-To ask a cheaper model from the first question, type `/side` and open a new empty side chat.
-Then press `Esc`, press `m`, choose the model, and ask.
+## High-risk review
 
-## Approvals
+A side chat works in the same directory as the main agent, which may be running.
+The side chat is told to leave the main agent's work alone, but a model does not always do as told.
+So a call that can clash with the main agent, or that cannot be undone, goes to a reviewer model before it runs.
+All other calls run at once, without a stop.
 
-The side chat works in the same directory as the main thread.
-So the calls that can change files wait for you: `bash`, `edit`, and `write`.
-Reading tools never wait.
+| Kind | Examples |
+| --- | --- |
+| git state | `git stash`, `checkout`, `switch`, `reset`, `restore`, `add`, `commit`, `merge`, `pull`, `rebase`, `clean`, `branch -D` |
+| Dependencies | `bun install`, `npm i`, `pnpm remove`, `pip install`, `go mod tidy` |
+| Files that `bash` rewrites | `prettier --write`, `eslint --fix`, `sed -i`, `patch`, `> file` and `tee file` inside the working directory |
+| Deletes and moves | `rm`, `find -delete`, `mv` |
+| Processes | `kill`, `pkill`, `killall` |
+| Leaves the machine | `git push`, `npm publish`, `gh pr merge`, `kubectl apply`, `curl -d`, `ssh`, `curl … \| bash` |
+| System | `sudo`, `dd`, `mkfs`, `launchctl`, `chown`, `chmod -R`, destructive SQL, paths such as `/etc/` and `~/.ssh` |
+| `edit` and `write` | A file outside the working directory, inside `.git/`, or with secrets, such as `.env` or `*.pem` |
 
-| Run | `ask` mode (default) | `auto` mode |
-| --- | --- | --- |
-| First run of a side chat | Asks before each call | Asks before each call |
-| Later runs | Asks before each call | Runs each call |
+The list reads each command in a line, also after `cd dir &&`, inside `( … )`, `bash -c '…'`, and `$( … )`, and behind `sudo`, `env`, `nohup`, or `npx`.
+The list is for a model that forgets its instructions, not for a model that tries to get around them.
 
-The first run always asks, because you have not seen what the side chat does yet.
-Press `p` to switch the mode.
+The reviewer reads the call, your last three messages in the side chat, and whether the main agent runs and what it did since the side chat started.
+It allows a call that you asked for, when the call does not undo the main agent's work.
+It blocks a call that you did not ask for, and a call that it is not sure about.
+Only your messages count as permission, not a comment in the command.
+When the reviewer blocks a call, or when it fails, the transcript shows `⊘ … blocked` with the reason, and the side chat model gets the same reason.
+While the reviewer works, the overlay shows `Reviewing high-risk …`, and the widget shows `reviewing`.
 
-A waiting call shows its command or its file above the input line.
-Press `y` to let it run, or `n` to deny it.
-The model gets "The user denied this call." for a denied call.
-When you stop the run, every call that waits is denied.
-
-<img src="https://lazco-public-15298932ec.pub.t4.txg1.lazco.cloud/pi-side-chat/approval.png" width="720" alt="The side chat asks: Approve edit? src/config.ts. The hint line says y approve, n deny, and that the mode is ask.">
+By default, the side chat's own model reviews, with the thinking effort `low`.
+Press `Ctrl+R` to step through the efforts.
+Press `Alt+R` to choose another reviewer model, or **Same as side chat** to go back.
+Both settings apply to all side chats, and they are saved in `~/.pi/agent/side-chat.json`.
+When the chosen reviewer model has no key or login, the side chat's own model reviews, and the overlay title shows `(fallback)`.
+See the [reviewer test runs](docs/verification.md#reviewer-benchmark) for how each effort did.
 
 ## Bring back
 
-Press `b` to give the main thread what the side chat found.
+Press `Ctrl+B` to give the main thread what the side chat found.
 Nothing goes to the main agent at once.
 The note goes with the next message that you send in the main thread, so you decide what the main agent does with it.
 
@@ -171,7 +188,8 @@ See [Side chat changes](docs/how-it-works.md#side-chat-changes) for the details.
 
 - **Interactive mode only.** In RPC, JSON, and print mode, the commands only show a warning.
 - **Each first question costs a full read.** The side chat has other tools than the main session, so the provider cannot reuse the prompt cache of the main session. The first run reads the whole conversation at full price.
-- **`bash` changes are not tracked.** When a side chat changes files with `npm install`, `sed -i`, or `git checkout`, the main agent gets no note and no stop.
+- **`bash` changes are not tracked.** When the reviewer allows `npm install`, `sed -i`, or `git checkout`, the main agent gets no note and no stop for the files that change.
+- **The reviewer adds time and cost.** Each high-risk call waits for one model call, which took about 1 to 3 seconds in the test runs.
 - **A small model can misread the main thread.** In tests of [pi-recap](https://github.com/Lazco-Corporation/pi-recap), small models sometimes reported a finished step as open. A side chat on a cheap model can describe the state of the main thread wrongly.
 - **A copy per side chat.** Each saved side chat holds its own copy of the main conversation up to its start point, as `/fork` does.
 - **No extension tools.** The side chat has no MCP tools, no web search, and no tools from other extensions.

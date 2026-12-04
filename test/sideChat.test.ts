@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type { ModelRegistry } from "@earendil-works/pi-coding-agent";
+import { DEFAULT_REVIEW_EFFORT } from "../src/reviewConfig.ts";
 import { SideChat } from "../src/sideChat.ts";
 
 function model(id: string, reasoning: boolean): Model<Api> {
@@ -43,13 +44,39 @@ test("a model without a key or login is refused, and the old model stays", async
   assert.equal(sideChat.thinkingLevel, "high");
 });
 
-test("a draft side chat has no messages, and asks in its mode until switched", () => {
+test("a draft side chat starts empty and defaults reviewer to its own model and default effort", () => {
   const sideChat = draftSideChat(() => true);
   assert.equal(sideChat.state, "draft");
   assert.equal(sideChat.hasMessages, false);
-  assert.equal(sideChat.mode, "ask");
-  sideChat.togglePermissionMode();
-  assert.equal(sideChat.mode, "auto");
+  assert.equal(sideChat.reviewer.model?.id, "start");
+  assert.equal(sideChat.reviewer.effort, DEFAULT_REVIEW_EFFORT);
+  assert.equal(sideChat.reviewer.custom, false);
+  assert.equal(sideChat.reviewer.unavailable, undefined);
+});
+
+test("the reviewer clamps its effort, and says when the chosen model stands down", () => {
+  const sideChat = new SideChat({
+    fork: { leafId: null, inherited: [] },
+    main: {
+      cwd: "/work",
+      sessionFile: undefined,
+      modelRegistry: { hasConfiguredAuth: () => true } as unknown as ModelRegistry,
+      branch: () => [],
+      isIdle: () => true,
+      systemPrompt: () => "",
+    },
+    model: model("plain", false),
+    thinkingLevel: "off",
+    hooks: { fileChanged: () => {}, runChangedFiles: () => {} },
+    review: {
+      config: () => ({ model: { provider: "acme", id: "guard" }, effort: "high" }),
+      resolve: (sideChatModel) => ({ model: sideChatModel, unavailable: "acme/guard" }),
+    },
+  });
+  assert.deepEqual(
+    { ...sideChat.reviewer, model: sideChat.reviewer.model?.id },
+    { model: "plain", unavailable: "acme/guard", effort: "off", custom: true },
+  );
 });
 
 test("a side chat that failed to start tries again with the next message", async () => {

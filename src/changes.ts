@@ -1,6 +1,6 @@
 import { homedir } from "node:os";
 import { isAbsolute, relative, resolve } from "node:path";
-import { toolCallPath } from "./approval.ts";
+import { toolCallPath } from "./toolCall.ts";
 
 /**
  * What the main agent learns about the files that a side chat changed.

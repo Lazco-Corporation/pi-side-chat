@@ -1,11 +1,13 @@
 import type { KeybindingsManager, Theme } from "@earendil-works/pi-coding-agent";
-import { copyToClipboard, getMarkdownTheme } from "@earendil-works/pi-coding-agent";
+import { copyToClipboard, getMarkdownTheme, getSelectListTheme } from "@earendil-works/pi-coding-agent";
 import {
   type Component,
+  CURSOR_MARKER,
+  Editor,
   type Focusable,
-  Input,
   Markdown,
   matchesKey,
+  renderFakeCursor,
   type TUI,
   type TuiMouseEvent,
   type TuiMouseEventResult,
@@ -19,17 +21,17 @@ import type { SideChat } from "./sideChat.ts";
 import { lastAssistantText, type TranscriptItem } from "./transcript.ts";
 
 /**
- * The side chat overlay: the transcript, the call that waits for approval, the input line, and the keys.
+ * The side chat overlay: the transcript, an always-ready multi-line editor, mouse selection
+ * across both transcript and editor, and unified keyboard shortcuts.
  *
- * Like the pi-recap popup, it has a browse mode with one-letter keys and an input mode for typing,
- * so its keys never clash with the editor's modifier keys. Scrolling is done here rather than with
- * `ScrollView`, because an overlay must also work in regular mode.
+ * Esc and Ctrl+S always close the overlay while leaving any running side chat active in the
+ * background. There is no browse/input mode toggle: users can type immediately upon opening.
  */
 
 /** Share of the terminal height the overlay may take. Matches the `80%` overlay width. */
 const HEIGHT_RATIO = 0.8;
-/** Top border, blank, blank, separator, footer, bottom border. */
-const CHROME_ROWS = 6;
+/** Top border, top pad, bottom pad, editor top separator, editor bottom separator, footer, bottom border. */
+const CHROME_ROWS = 7;
 const MIN_BODY_ROWS = 3;
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const SPINNER_INTERVAL_MS = 80;
@@ -37,7 +39,7 @@ const NOTICE_DURATION_MS = 2_500;
 const USER_MARKER = "› ";
 const BODY_TOP_ROW = 2;
 const BODY_LEFT_COLUMN = 2;
-const APPROVAL_SUMMARY_MAX_ROWS = 3;
+const EDITOR_PLACEHOLDER = "Ask the side chat · Enter send · Shift+Enter newline";
 
 /** A short message in the footer. */
 export interface OverlayNotice {
@@ -45,14 +47,18 @@ export interface OverlayNotice {
   tone: "success" | "error" | "warning";
 }
 
-/** What the overlay asks the extension to do. Each key action that leaves the side chat goes through here. */
+/** What the overlay asks the extension to do. */
 export interface SideChatOverlayActions {
   close: () => void;
   delete: () => void;
   /** Queues the side chat for the main thread's next message, or says why not. */
   bringBack: () => OverlayNotice;
-  /** Opens the model list over the overlay. Resolves with what to tell the user, if anything. */
+  /** Opens the side chat model picker over the overlay. */
   pickModel: () => Promise<OverlayNotice | undefined>;
+  /** Cycles the high-risk reviewer thinking effort and persists it. */
+  cycleReviewerEffort: () => OverlayNotice;
+  /** Opens the reviewer model picker over the overlay and persists it. */
+  pickReviewerModel: () => Promise<OverlayNotice | undefined>;
 }
 
 export interface SideChatOverlayOptions {
@@ -61,9 +67,9 @@ export interface SideChatOverlayOptions {
   keybindings: KeybindingsManager;
   sideChat: SideChat;
   actions: SideChatOverlayActions;
-  /** Opens the input line at once, for a side chat that has no message yet. */
-  startInInput: boolean;
 }
+
+type SelectionTarget = "body" | "editor";
 
 export class SideChatOverlay implements Component, Focusable {
   private readonly tui: TUI;
@@ -71,11 +77,10 @@ export class SideChatOverlay implements Component, Focusable {
   private readonly keybindings: KeybindingsManager;
   private readonly sideChat: SideChat;
   private readonly actions: SideChatOverlayActions;
-  private readonly input: Input;
+  private readonly editor: Editor;
   private readonly markdownCache = new Map<string, { text: string; markdown: Markdown }>();
   private readonly streamingMarkdown: Markdown;
   private readonly stopListening: () => void;
-  private inputOpen = false;
   private hasFocus = false;
   private spinnerFrame = 0;
   private spinnerTimer: ReturnType<typeof setInterval> | undefined;
@@ -85,12 +90,16 @@ export class SideChatOverlay implements Component, Focusable {
   private viewportHeight = 0;
   private contentHeight = 0;
   private bodyLines: string[] = [];
+  private editorLines: string[] = [];
+  private editorTopBorderRow = 0;
+  private editorContentTopRow = 0;
+  private editorRenderedHeight = 0;
   private innerWidth = 1;
   private selection: Selection | undefined;
+  private selectionTarget: SelectionTarget | undefined;
   private selecting = false;
   private notice: { text: string; tone: "success" | "error" | "warning" } | undefined;
   private noticeTimer: ReturnType<typeof setTimeout> | undefined;
-  private approvalsSeen = 0;
 
   constructor(options: SideChatOverlayOptions) {
     this.tui = options.tui;
@@ -98,16 +107,17 @@ export class SideChatOverlay implements Component, Focusable {
     this.keybindings = options.keybindings;
     this.sideChat = options.sideChat;
     this.actions = options.actions;
-    this.input = new Input({
-      prompt: this.theme.fg("accent", USER_MARKER),
-      placeholder: "Ask the side chat",
-      placeholderStyle: (text) => this.theme.fg("dim", text),
-    });
-    this.input.onSubmit = (value) => void this.submit(value);
-    this.input.onEscape = () => this.closeInput();
+    this.editor = new Editor(
+      this.tui,
+      {
+        borderColor: (text) => this.theme.fg("border", text),
+        selectList: getSelectListTheme(),
+      },
+      { paddingX: 0 },
+    );
+    this.editor.onSubmit = (value) => void this.submit(value);
     this.streamingMarkdown = new Markdown("", 0, 0, getMarkdownTheme(), undefined, { transform: addEmphasisMarkers });
     this.stopListening = this.sideChat.onChange(() => this.onSideChatChange());
-    if (options.startInInput) this.openInput();
     this.onSideChatChange();
   }
 
@@ -117,10 +127,10 @@ export class SideChatOverlay implements Component, Focusable {
 
   set focused(value: boolean) {
     this.hasFocus = value;
-    this.input.focused = value && this.inputOpen;
+    this.editor.focused = value;
   }
 
-  /** Shows a short message in the footer, for example why a key did nothing. */
+  /** Shows a short message in the footer, for example why a shortcut did nothing. */
   showNotice(text: string, tone: "success" | "error" | "warning"): void {
     if (this.noticeTimer !== undefined) clearTimeout(this.noticeTimer);
     this.notice = { text, tone };
@@ -135,101 +145,182 @@ export class SideChatOverlay implements Component, Focusable {
   private onSideChatChange(): void {
     if (this.sideChat.busy) this.startSpinner();
     else this.stopSpinner();
-    // A new approval needs the y and n keys, so the input line steps aside and keeps its text.
-    const approvals = this.sideChat.approvals.length;
-    if (approvals > this.approvalsSeen && this.inputOpen) this.closeInput();
-    this.approvalsSeen = approvals;
     this.tui.requestRender();
   }
 
   handleInput(data: string): void {
-    if (!this.selecting) this.selection = undefined;
-    if (this.inputOpen) {
-      this.input.handleInput(data);
-      this.tui.requestRender();
+    if (!this.selecting) {
+      this.selection = undefined;
+      this.selectionTarget = undefined;
+    }
+
+    // Unified close: Esc or Ctrl+S always closes the overlay (background run continues).
+    if (matchesKey(data, "escape") || matchesKey(data, "ctrl+s")) {
+      this.actions.close();
       return;
     }
-    const pageSize = Math.max(1, this.viewportHeight - 1);
-    const approvalPending = this.sideChat.approvals.length > 0;
-    if (approvalPending && (data === "y" || data === "n")) {
-      this.sideChat.answerApproval(data === "y");
-    } else if (this.keybindings.matches(data, "tui.select.cancel")) {
-      if (this.sideChat.busy) void this.sideChat.abort();
-      else this.actions.close();
-    } else if (data === "q") {
-      this.actions.close();
-    } else if (matchesKey(data, "tab") || matchesKey(data, "enter")) {
-      this.openInput();
-    } else if (data === "p") {
-      this.sideChat.togglePermissionMode();
-      this.showNotice(
-        this.sideChat.mode === "auto"
-          ? "Auto: changes run without asking, except in the first run."
-          : "Ask: every change waits for your approval.",
-        "success",
-      );
-    } else if (data === "d") {
+
+    // Ctrl+C clears non-empty input; when input is empty, stops a running side chat.
+    if (matchesKey(data, "ctrl+c")) {
+      if (this.editor.getText().length > 0) {
+        this.editor.setText("");
+        this.tui.requestRender();
+      } else if (this.sideChat.busy) {
+        void this.sideChat.abort();
+        this.showNotice("Stopping the side chat…", "warning");
+      }
+      return;
+    }
+
+    // Ctrl+D deletes the side chat when the editor is empty; otherwise forward-deletes in the editor.
+    if (matchesKey(data, "ctrl+d") && this.editor.getText().length === 0) {
       this.actions.delete();
-    } else if (data === "m") {
+      return;
+    }
+
+    // Model & thinking shortcuts matching Pi's main screen.
+    if (matchesKey(data, "ctrl+l")) {
       void this.actions.pickModel().then((notice) => {
         if (notice) this.showNotice(notice.text, notice.tone);
       });
-    } else if (data === "t") {
+      return;
+    }
+    if (matchesKey(data, "shift+tab")) {
       try {
         const level = this.sideChat.cycleThinkingLevel();
         this.showNotice(`Thinking: ${level}, from the next run on.`, "success");
       } catch (error) {
         this.showNotice(error instanceof Error ? error.message : String(error), "warning");
       }
-    } else if (data === "b") {
+      return;
+    }
+
+    // Reviewer effort & model shortcuts.
+    if (matchesKey(data, "ctrl+r")) {
+      const notice = this.actions.cycleReviewerEffort();
+      this.showNotice(notice.text, notice.tone);
+      return;
+    }
+    if (matchesKey(data, "alt+r") || matchesKey(data, "ctrl+shift+r")) {
+      void this.actions.pickReviewerModel().then((notice) => {
+        if (notice) this.showNotice(notice.text, notice.tone);
+      });
+      return;
+    }
+
+    // Bring back & copy newest reply.
+    if (matchesKey(data, "ctrl+b")) {
       const notice = this.actions.bringBack();
       this.showNotice(notice.text, notice.tone);
-    } else if (data === "c") {
+      return;
+    }
+    if (matchesKey(data, "ctrl+x")) {
       const text = lastAssistantText(this.sideChat.transcript());
       if (text !== undefined) void this.copy(text);
-    } else if (this.keybindings.matches(data, "tui.select.up") || data === "k") {
-      this.scrollByUser(-1);
-    } else if (this.keybindings.matches(data, "tui.select.down") || data === "j") {
-      this.scrollByUser(1);
-    } else if (this.keybindings.matches(data, "tui.select.pageUp")) {
-      this.scrollByUser(-pageSize);
-    } else if (this.keybindings.matches(data, "tui.select.pageDown") || matchesKey(data, "space")) {
-      this.scrollByUser(pageSize);
-    } else if (matchesKey(data, "home") || data === "g") {
-      this.scrollByUser(-this.contentHeight);
-    } else if (matchesKey(data, "end") || data === "G") {
-      this.scrollByUser(this.contentHeight);
+      else this.showNotice("No reply to copy yet.", "warning");
+      return;
     }
+
+    // Transcript scrolling shortcuts.
+    const pageSize = Math.max(1, this.viewportHeight - 1);
+    if (this.keybindings.matches(data, "tui.select.pageUp") || matchesKey(data, "pageUp")) {
+      this.scrollByUser(-pageSize);
+      return;
+    }
+    if (this.keybindings.matches(data, "tui.select.pageDown") || matchesKey(data, "pageDown")) {
+      this.scrollByUser(pageSize);
+      return;
+    }
+    if (matchesKey(data, "ctrl+up")) {
+      this.scrollByUser(-3);
+      return;
+    }
+    if (matchesKey(data, "ctrl+down")) {
+      this.scrollByUser(3);
+      return;
+    }
+    if (matchesKey(data, "ctrl+home")) {
+      this.scrollByUser(-this.contentHeight);
+      return;
+    }
+    if (matchesKey(data, "ctrl+end")) {
+      this.scrollByUser(this.contentHeight);
+      return;
+    }
+
+    // Everything else goes straight to the always-active multi-line editor.
+    this.editor.handleInput(data);
+    this.tui.requestRender();
   }
 
-  /** Mouse events come only in fullscreen mode. In regular mode the terminal selects text itself. */
+  /**
+   * Mouse events arrive in fullscreen mode (in regular mode the terminal selects text itself).
+   * Supports wheel scrolling, drag-to-select & copy in BOTH the transcript body and the typing
+   * area, and click-to-position cursor in the typing area.
+   */
   handleMouse(event: TuiMouseEvent): TuiMouseEventResult {
     if (event.type === "wheel") {
       this.scrollByUser(event.wheelDelta ?? 0);
       return { handled: true };
     }
     if (event.type === "press" && event.button === "left") {
-      if (!this.isInBody(event)) {
-        this.selection = undefined;
-        return { handled: true };
+      if (this.isInBody(event)) {
+        const point = this.bodyPoint(event);
+        this.selectionTarget = "body";
+        this.selection = { anchor: point, focus: point };
+        this.selecting = true;
+        return { capture: true };
       }
-      const point = this.bodyPoint(event);
-      this.selection = { anchor: point, focus: point };
-      this.selecting = true;
-      return { capture: true };
+      if (this.isInEditor(event)) {
+        const point = this.editorPoint(event);
+        this.selectionTarget = "editor";
+        this.selection = { anchor: point, focus: point };
+        this.selecting = true;
+        return { capture: true };
+      }
+      this.selection = undefined;
+      this.selectionTarget = undefined;
+      return { handled: true };
     }
     if (event.type === "drag" && this.selecting && this.selection) {
-      if (event.y < BODY_TOP_ROW) this.scrollByUser(-1);
-      else if (event.y >= BODY_TOP_ROW + this.viewportHeight) this.scrollByUser(1);
-      this.selection.focus = this.bodyPoint(event);
-      return { handled: true, render: true };
+      if (this.selectionTarget === "body") {
+        if (event.y < BODY_TOP_ROW) this.scrollByUser(-1);
+        else if (event.y >= BODY_TOP_ROW + this.viewportHeight) this.scrollByUser(1);
+        this.selection.focus = this.bodyPoint(event);
+        return { handled: true, render: true };
+      }
+      if (this.selectionTarget === "editor") {
+        this.selection.focus = this.editorPoint(event);
+        return { handled: true, render: true };
+      }
     }
     if (event.type === "release" && this.selecting) {
       this.selecting = false;
       const selection = this.selection;
-      if (!selection || isEmptySelection(selection)) this.selection = undefined;
-      else void this.copy(selectionText(this.bodyLines, selection), "Copied the selection.");
+      const target = this.selectionTarget;
+      if (!selection || isEmptySelection(selection)) {
+        this.selection = undefined;
+        this.selectionTarget = undefined;
+      } else {
+        const lines = target === "editor" ? this.editorLines : this.bodyLines;
+        const text = selectionText(lines, selection);
+        if (text.length > 0) void this.copy(text, "Copied the selection.");
+      }
       return { handled: true, render: true };
+    }
+    if (event.type === "click" && event.button === "left") {
+      if (this.isInEditor(event)) {
+        this.editor.handleMouse({
+          ...event,
+          x: event.x - BODY_LEFT_COLUMN,
+          y: event.y - this.editorTopBorderRow,
+          width: this.innerWidth,
+          height: this.editorRenderedHeight,
+        });
+        this.tui.requestRender();
+        return { handled: true, render: true };
+      }
+      return { handled: true };
     }
     return { handled: true };
   }
@@ -237,7 +328,7 @@ export class SideChatOverlay implements Component, Focusable {
   invalidate(): void {
     for (const cached of this.markdownCache.values()) cached.markdown.invalidate();
     this.streamingMarkdown.invalidate();
-    this.input.invalidate();
+    this.editor.invalidate();
   }
 
   dispose(): void {
@@ -249,25 +340,14 @@ export class SideChatOverlay implements Component, Focusable {
   private async submit(value: string): Promise<void> {
     const result = await this.sideChat.send(value);
     if (result === "busy") {
+      this.editor.setText(value);
       this.showNotice("The side chat is starting. Send again in a moment.", "warning");
       return;
     }
     if (result === "empty") return;
-    this.input.setValue("");
-    this.closeInput();
+    this.editor.addToHistory(value);
     this.followBottom = true;
     if (result === "queued") this.showNotice("Queued. It goes to the side chat after this run.", "success");
-  }
-
-  private openInput(): void {
-    this.inputOpen = true;
-    this.input.focused = this.hasFocus;
-    this.tui.requestRender();
-  }
-
-  private closeInput(): void {
-    this.inputOpen = false;
-    this.input.focused = false;
     this.tui.requestRender();
   }
 
@@ -280,9 +360,24 @@ export class SideChatOverlay implements Component, Focusable {
     );
   }
 
+  private isInEditor(event: TuiMouseEvent): boolean {
+    return (
+      this.editorLines.length > 0 &&
+      event.y >= this.editorContentTopRow &&
+      event.y < this.editorContentTopRow + this.editorLines.length &&
+      event.x >= BODY_LEFT_COLUMN &&
+      event.x < BODY_LEFT_COLUMN + this.innerWidth
+    );
+  }
+
   private bodyPoint(event: TuiMouseEvent): SelectionPoint {
     const viewRow = clamp(event.y - BODY_TOP_ROW, 0, this.viewportHeight - 1);
     return { row: this.scrollTop + viewRow, col: clamp(event.x - BODY_LEFT_COLUMN, 0, this.innerWidth - 1) };
+  }
+
+  private editorPoint(event: TuiMouseEvent): SelectionPoint {
+    const row = clamp(event.y - this.editorContentTopRow, 0, Math.max(0, this.editorLines.length - 1));
+    return { row, col: clamp(event.x - BODY_LEFT_COLUMN, 0, this.innerWidth - 1) };
   }
 
   render(width: number): string[] {
@@ -291,13 +386,20 @@ export class SideChatOverlay implements Component, Focusable {
     const innerWidth = Math.max(1, width - 4);
     const frameLine = (content: string, rightEdge = border("│")) =>
       `${border("│")} ${truncateToWidth(content, innerWidth, "", true)} ${rightEdge}`;
+    const dividerLine = (middle: string) =>
+      `${border("├─")}${truncateToWidth(middle, innerWidth, "", true)}${border("─┤")}`;
 
     const body = this.renderBody(innerWidth);
-    const approval = this.renderApproval(innerWidth);
-    const inputLines = this.inputOpen ? [this.input.render(innerWidth)[0] ?? ""] : [];
-    const chromeRows = CHROME_ROWS + approval.length + inputLines.length;
+    const editorRendered = this.editor.render(innerWidth);
+    const editorTopBorder = editorRendered[0] ?? border("─".repeat(innerWidth));
+    const editorBottomBorder = editorRendered.at(-1) ?? border("─".repeat(innerWidth));
+    const rawEditorLines = editorRendered.length >= 3 ? editorRendered.slice(1, -1) : [""];
+
+    const chromeRows = CHROME_ROWS + rawEditorLines.length;
     const maxBodyRows = Math.max(MIN_BODY_ROWS, Math.floor(this.tui.terminal.rows * HEIGHT_RATIO) - chromeRows);
     this.bodyLines = body;
+    this.editorLines = rawEditorLines;
+    this.editorRenderedHeight = editorRendered.length;
     this.innerWidth = innerWidth;
     this.contentHeight = body.length;
     this.viewportHeight = Math.min(body.length, maxBodyRows);
@@ -310,16 +412,42 @@ export class SideChatOverlay implements Component, Focusable {
     const lines = [this.renderTopBorder(width), frameLine("")];
     visible.forEach((line, row) => {
       const onThumb = thumb !== undefined && row >= thumb.start && row < thumb.start + thumb.size;
-      const shown = this.selection ? highlightSelection(line, this.scrollTop + row, this.selection) : line;
+      const shown =
+        this.selection && this.selectionTarget === "body"
+          ? highlightSelection(line, this.scrollTop + row, this.selection)
+          : line;
       lines.push(frameLine(shown, onThumb ? theme.fg("accent", "┃") : border("│")));
     });
     lines.push(frameLine(""));
-    for (const line of approval) lines.push(frameLine(line));
-    for (const line of inputLines) lines.push(frameLine(line));
-    lines.push(border(`├${"─".repeat(Math.max(0, width - 2))}┤`));
+
+    this.editorTopBorderRow = lines.length;
+    lines.push(dividerLine(editorTopBorder));
+    this.editorContentTopRow = lines.length;
+
+    const isEmpty = this.editor.getText().length === 0;
+    rawEditorLines.forEach((line, row) => {
+      let shown = line;
+      if (isEmpty && row === 0) {
+        shown = this.renderEmptyEditorLine(line, innerWidth);
+      } else if (this.selection && this.selectionTarget === "editor") {
+        shown = highlightSelection(line, row, this.selection);
+      }
+      lines.push(frameLine(shown));
+    });
+
+    lines.push(dividerLine(editorBottomBorder));
     lines.push(frameLine(this.renderFooter(innerWidth)));
     lines.push(border(`╰${"─".repeat(Math.max(0, width - 2))}╯`));
     return lines;
+  }
+
+  /** Shows a subtle placeholder with the hardware/fake cursor when the editor is empty. */
+  private renderEmptyEditorLine(_rawLine: string, innerWidth: number): string {
+    const placeholder = truncateToWidth(EDITOR_PLACEHOLDER, innerWidth, "…");
+    if (!this.hasFocus) return this.theme.fg("dim", placeholder);
+    const first = placeholder[0] ?? " ";
+    const rest = placeholder.slice(1);
+    return `${CURSOR_MARKER}${renderFakeCursor(this.theme.fg("dim", first))}${this.theme.fg("dim", rest)}`;
   }
 
   private renderBody(innerWidth: number): string[] {
@@ -340,10 +468,16 @@ export class SideChatOverlay implements Component, Focusable {
       this.streamingMarkdown.setText(streaming);
       lines.push(...this.streamingMarkdown.render(innerWidth).map(removeEmphasisMarkers));
     }
-    if (this.sideChat.busy && this.sideChat.approvals.length === 0) {
+    if (this.sideChat.busy) {
       const spinner = theme.fg("accent", SPINNER_FRAMES[this.spinnerFrame] ?? "");
-      const label = this.sideChat.state === "starting" ? "Starting the side chat…" : "Working…";
-      lines.push("", `${spinner} ${theme.fg("muted", label)}`);
+      const review = this.sideChat.activeReviews[0];
+      if (review) {
+        const label = `Reviewing high-risk ${review.toolName} (${review.riskLabels.join(", ")})…`;
+        lines.push("", `${spinner} ${theme.fg("warning", truncateToWidth(label, Math.max(1, innerWidth - 2), "…"))}`);
+      } else {
+        const label = this.sideChat.state === "starting" ? "Starting the side chat…" : "Working…";
+        lines.push("", `${spinner} ${theme.fg("muted", label)}`);
+      }
     }
     if (this.sideChat.error) lines.push("", ...wrapTextWithAnsi(theme.fg("error", this.sideChat.error), innerWidth));
     return lines;
@@ -364,14 +498,18 @@ export class SideChatOverlay implements Component, Focusable {
           running: theme.fg("accent", "●"),
           done: theme.fg("success", "✓"),
           error: theme.fg("error", "✗"),
-          denied: theme.fg("warning", "⊘"),
+          blocked: theme.fg("warning", "⊘"),
           interrupted: theme.fg("muted", "◌"),
         }[item.status];
-        const status = item.status === "denied" ? theme.fg("warning", " denied") : item.status === "interrupted" ? theme.fg("muted", " stopped") : "";
+        const status = item.status === "blocked" ? theme.fg("warning", " blocked") : item.status === "interrupted" ? theme.fg("muted", " stopped") : "";
         const head = `${glyph} ${theme.bold(item.toolName)} ${theme.fg("muted", item.summary)}`;
         const lines = [truncateToWidth(`${head}${status}`, innerWidth, "…")];
-        const errorLine = item.error?.split("\n").find((line) => line.trim().length > 0);
-        if (item.status === "error" && errorLine) lines.push(truncateToWidth(`  ${theme.fg("error", errorLine)}`, innerWidth, "…"));
+        const detailLine = item.error?.split("\n").find((line) => line.trim().length > 0);
+        if (item.status === "error" && detailLine) {
+          lines.push(truncateToWidth(`  ${theme.fg("error", detailLine)}`, innerWidth, "…"));
+        } else if (item.status === "blocked" && detailLine) {
+          lines.push(truncateToWidth(`  ${theme.fg("warning", detailLine)}`, innerWidth, "…"));
+        }
         return lines;
       }
       case "error":
@@ -389,32 +527,18 @@ export class SideChatOverlay implements Component, Focusable {
     return markdown;
   }
 
-  private renderApproval(innerWidth: number): string[] {
-    const approval = this.sideChat.approvals[0];
-    if (!approval) return [];
-    const theme = this.theme;
-    const more = this.sideChat.approvals.length - 1;
-    const title = `⚠ Approve ${approval.toolName}?${more > 0 ? ` (${more} more waiting)` : ""}`;
-    const summary = wrapTextWithAnsi(approval.summary, Math.max(1, innerWidth - 2))
-      .slice(0, APPROVAL_SUMMARY_MAX_ROWS)
-      .map((line) => `  ${theme.fg("text", line)}`);
-    const why = this.sideChat.inContextRun
-      ? "The first run of a side chat asks before every change."
-      : "The mode is ask. Press p for auto.";
-    return [
-      theme.fg("warning", theme.bold(title)),
-      ...summary,
-      `${theme.fg("dim", "y")} ${theme.fg("muted", "approve")}${theme.fg("dim", "  ·  ")}${theme.fg("dim", "n")} ${theme.fg("muted", "deny")}${theme.fg("dim", "  ·  ")}${theme.fg("dim", why)}`,
-      "",
-    ];
-  }
-
   private renderTopBorder(width: number): string {
     const theme = this.theme;
     const title = theme.fg("accent", theme.bold(` ${this.sideChat.title} `));
     const model = this.sideChat.model?.id ?? "no model";
     const thinking = this.sideChat.thinkingLevel ?? "off";
-    const subtitle = theme.fg("muted", ` ${model} · ${thinking} · ${this.sideChat.mode} `);
+    const reviewer = this.sideChat.reviewer;
+    const reviewPart = !reviewer.custom
+      ? `review:${reviewer.effort}`
+      : reviewer.unavailable
+        ? `review:${reviewer.model?.id ?? "none"}@${reviewer.effort} (fallback)`
+        : `review:${reviewer.model?.id ?? "none"}@${reviewer.effort}`;
+    const subtitle = theme.fg("muted", ` ${model} · ${thinking} · ${reviewPart} `);
     const fixedWidth = 4 + visibleWidth(title);
     const showSubtitle = fixedWidth + visibleWidth(subtitle) + 1 <= width;
     const fill = Math.max(0, width - fixedWidth - (showSubtitle ? visibleWidth(subtitle) : 0));
@@ -425,32 +549,28 @@ export class SideChatOverlay implements Component, Focusable {
   private renderFooter(innerWidth: number): string {
     const theme = this.theme;
     const hint = (keys: string, action: string) => `${theme.fg("dim", keys)} ${theme.fg("muted", action)}`;
-    const separator = theme.fg("dim", "  ·  ");
+    const separator = theme.fg("dim", " · ");
     if (this.notice) return theme.fg(this.notice.tone, truncateToWidth(this.notice.text, innerWidth, "…"));
-    if (this.inputOpen) {
-      const send = this.sideChat.busy ? hint("enter", "send after this run") : hint("enter", "send");
-      return truncateToWidth([send, hint("esc", "back")].join(separator), innerWidth, "…");
-    }
+
     const scrollable = this.contentHeight > this.viewportHeight;
     const position = scrollable
-      ? theme.fg("dim", `${this.scrollTop + 1}-${this.scrollTop + this.viewportHeight} of ${this.contentHeight}`)
+      ? theme.fg("dim", `${this.scrollTop + 1}-${this.scrollTop + this.viewportHeight}/${this.contentHeight}`)
       : "";
-    const approve = this.sideChat.approvals.length > 0 ? [hint("y/n", "approve/deny")] : [];
-    // While the side chat runs, esc stops it, so q is the way to leave it running in the background.
-    const close = this.sideChat.busy ? `${hint("esc", "stop")}${separator}${hint("q", "close")}` : hint("esc", "close");
-    const ask = hint("tab", "ask");
-    const mode = hint("p", this.sideChat.mode === "ask" ? "auto mode" : "ask mode");
-    const model = this.sideChat.busy ? [] : [hint("m", "model"), hint("t", "thinking")];
-    const copy = lastAssistantText(this.sideChat.transcript()) !== undefined ? [hint("c", "copy")] : [];
-    const remove = hint("d", "delete");
-    const bringBack = this.sideChat.busy || copy.length === 0 ? [] : [hint("b", "bring back")];
+    const close = hint("esc", "close");
+    const stop = this.sideChat.busy ? [hint("^c", "stop")] : [];
+    const bringBack = this.sideChat.busy || lastAssistantText(this.sideChat.transcript()) === undefined ? [] : [hint("^b", "bring back")];
+    const model = this.sideChat.busy ? [] : [hint("^l", "model"), hint("⇧tab", "thinking")];
+    const review = [hint("^r", "review effort"), hint("alt+r", "review model")];
+    const copy = lastAssistantText(this.sideChat.transcript()) !== undefined ? [hint("^x", "copy")] : [];
+    const remove = hint("^d", "delete");
+
     const candidates = [
-      [...approve, ask, ...bringBack, mode, ...model, ...copy, remove, close],
-      [...approve, ask, ...bringBack, mode, ...model, remove, close],
-      [...approve, ask, ...bringBack, mode, remove, close],
-      [...approve, ask, ...bringBack, close],
-      [...approve, ask, close],
-      [...approve, close],
+      [close, ...stop, ...bringBack, ...model, ...review, ...copy, remove],
+      [close, ...stop, ...bringBack, ...model, hint("^r", "review"), ...copy, remove],
+      [close, ...stop, ...bringBack, ...model, hint("^r", "review")],
+      [close, ...stop, ...bringBack, hint("^l", "model")],
+      [close, ...stop, ...bringBack],
+      [close, ...stop],
     ];
     for (const candidate of candidates) {
       const hints = candidate.join(separator);

@@ -1,9 +1,8 @@
-import type { Api, Model } from "@earendil-works/pi-ai";
+import { clampThinkingLevel } from "@earendil-works/pi-ai";
 import {
   type BeforeAgentStartEvent,
   type BeforeAgentStartEventResult,
   type ExtensionAPI,
-  type ExtensionCommandContext,
   type ExtensionContext,
   getAgentDir,
   type ToolCallEvent,
@@ -26,22 +25,35 @@ import {
   resolveToolPath,
   staleFileReason,
 } from "./changes.ts";
-import { chooseForkPoint } from "./fork.ts";
-import { ModelPicker, modelKey } from "./modelPicker.ts";
-import { type OverlayNotice, SideChatOverlay } from "./overlay.ts";
 import type { ThinkingLevel } from "./child.ts";
-import { BUSY_SETTING_MESSAGE, type MainThread, SideChat, type SideChatHooks } from "./sideChat.ts";
-import { approvalNote, type StatusRow, stateLabel, statusKey, statusWidget } from "./status.ts";
-import { deleteStoredSideChat, loadStoredSideChats, removeOrphans, type StoredSideChat, sideChatsDirFor, sideChatsRoot } from "./store.ts";
+import { chooseForkPoint } from "./fork.ts";
+import { ModelPicker, type ModelPickerResult, modelKey, nextThinkingLevel } from "./modelPicker.ts";
+import { type OverlayNotice, SideChatOverlay } from "./overlay.ts";
+import { DEFAULT_REVIEW_EFFORT, loadReviewConfig, type ReviewConfig, saveReviewConfig } from "./reviewConfig.ts";
+import {
+  BUSY_SETTING_MESSAGE,
+  type MainThread,
+  type ReviewSettingsProvider,
+  SideChat,
+  type SideChatHooks,
+} from "./sideChat.ts";
+import { type StatusRow, stateLabel, statusKey, statusWidget } from "./status.ts";
+import {
+  deleteStoredSideChat,
+  loadStoredSideChats,
+  removeOrphans,
+  type StoredSideChat,
+  sideChatsDirFor,
+  sideChatsRoot,
+} from "./store.ts";
 
 const WIDGET_KEY = "side-chat";
-const APPROVAL_STATUS_KEY = "side-chat-approval";
 const BRING_BACK_STATUS_KEY = "side-chat-bring-back";
 const NEW_SIDE_CHAT_OPTION = "New side chat";
 
 /**
- * The side chats of the main session, the commands that open them, and what the main session
- * learns from them.
+ * The side chats of the main session, the commands and shortcut that open them, and what the main
+ * session learns from them.
  *
  * It follows the main session: the leaf of the last settled run is where a new side chat forks
  * while the main agent runs, and a session switch or reload ends every side chat.
@@ -60,17 +72,21 @@ export class SideChatRegistry {
   private shownStatus: string | undefined;
   /** Where the side chats of the main session are saved. Undefined when the main session is not saved. */
   private storeDir: string | undefined;
+  private agentDir: string | undefined;
+  private reviewConfig: ReviewConfig = { effort: DEFAULT_REVIEW_EFFORT };
 
   constructor(private readonly pi: ExtensionAPI) {}
 
   /**
    * The main session started, or the extension runtime was replaced. Its leaf is settled now.
-   * Its saved side chats come back, and the files of deleted main sessions go.
+   * Its saved side chats come back, reviewer preferences load, and orphan files are cleaned up.
    */
   onSessionStart(ctx: ExtensionContext): void {
     this.mainContext = ctx;
     this.stableLeafId = ctx.sessionManager.getLeafId();
     const agentDir = getAgentDir();
+    this.agentDir = agentDir;
+    this.reviewConfig = loadReviewConfig(agentDir);
     this.storeDir = ctx.sessionManager.getSessionFile() ? sideChatsDirFor(agentDir, ctx.sessionManager.getSessionId()) : undefined;
     try {
       removeOrphans(sideChatsRoot(agentDir));
@@ -92,7 +108,6 @@ export class SideChatRegistry {
     this.pendingBringBack = undefined;
     if (ctx.hasUI) {
       ctx.ui.setWidget(WIDGET_KEY, undefined);
-      ctx.ui.setStatus(APPROVAL_STATUS_KEY, undefined);
       ctx.ui.setStatus(BRING_BACK_STATUS_KEY, undefined);
     }
     this.shownStatus = undefined;
@@ -131,7 +146,7 @@ export class SideChatRegistry {
   }
 
   /** `/side <question>` starts a new side chat. `/side` alone lists the side chats, or starts an empty one. */
-  async runCommand(args: string, ctx: ExtensionCommandContext): Promise<void> {
+  async runCommand(args: string, ctx: ExtensionContext): Promise<void> {
     this.mainContext = ctx;
     if (ctx.mode !== "tui") {
       if (ctx.hasUI) ctx.ui.notify("Side chats need the interactive terminal.", "warning");
@@ -141,17 +156,25 @@ export class SideChatRegistry {
     if (question.length > 0) {
       const sideChat = this.add(this.createSideChat(ctx));
       await sideChat.send(question);
-      await this.openOverlay(sideChat, ctx, false);
+      await this.openOverlay(sideChat, ctx);
       return;
     }
     const chosen = await this.chooseSideChat(ctx);
     if (chosen === "cancelled") return;
     const sideChat = chosen ?? this.add(this.createSideChat(ctx));
-    await this.openOverlay(sideChat, ctx, !sideChat.hasMessages);
+    await this.openOverlay(sideChat, ctx);
+  }
+
+  /**
+   * `Ctrl+S` on the main screen works like `/side`. Pi runs extension shortcuts only from the main
+   * editor, so inside the overlay the overlay itself closes on `Ctrl+S`.
+   */
+  async openFromShortcut(ctx: ExtensionContext): Promise<void> {
+    await this.runCommand("", ctx);
   }
 
   /** The side chat that the user picks, undefined for a new one. */
-  private async chooseSideChat(ctx: ExtensionCommandContext): Promise<SideChat | undefined | "cancelled"> {
+  private async chooseSideChat(ctx: ExtensionContext): Promise<SideChat | undefined | "cancelled"> {
     const listed = this.sideChats.filter((sideChat) => sideChat.hasMessages);
     if (listed.length === 0) return undefined;
     const options = listed.map((sideChat, index) => `${index + 1}. ${sideChat.title} · ${this.labelOf(sideChat).text}`);
@@ -182,6 +205,36 @@ export class SideChatRegistry {
     },
   };
 
+  private readonly reviewSettings: ReviewSettingsProvider = {
+    config: () => this.reviewConfig,
+    resolve: (sideChatModel) => {
+      const chosen = this.reviewConfig.model;
+      if (!chosen) return { model: sideChatModel };
+      const registry = this.mainContext?.modelRegistry;
+      const model = registry?.find(chosen.provider, chosen.id);
+      if (model && registry?.hasConfiguredAuth(model)) return { model };
+      return { model: sideChatModel, unavailable: `${chosen.provider}/${chosen.id}` };
+    },
+  };
+
+  /** Applies the reviewer settings at once, and saves them. Returns why the file was not written, if it was not. */
+  private saveReviewSettings(next: ReviewConfig): string | undefined {
+    this.reviewConfig = next;
+    for (const sideChat of this.sideChats) sideChat.notifySettingsChanged();
+    try {
+      saveReviewConfig(this.agentDir ?? getAgentDir(), next);
+      return undefined;
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  }
+
+  private savedNotice(text: string, saveError: string | undefined): OverlayNotice {
+    return saveError === undefined
+      ? { text: `${text} (saved).`, tone: "success" }
+      : { text: `${text} (not saved: ${saveError}).`, tone: "warning" };
+  }
+
   private mainThread(ctx: ExtensionContext): MainThread {
     return {
       cwd: ctx.cwd,
@@ -193,7 +246,7 @@ export class SideChatRegistry {
     };
   }
 
-  private createSideChat(ctx: ExtensionCommandContext): SideChat {
+  private createSideChat(ctx: ExtensionContext): SideChat {
     return new SideChat({
       fork: chooseForkPoint(ctx.sessionManager.getBranch(), this.stableLeafId, ctx.isIdle()),
       ...(this.storeDir ? { storeDir: this.storeDir } : {}),
@@ -201,6 +254,7 @@ export class SideChatRegistry {
       model: ctx.model,
       thinkingLevel: this.pi.getThinkingLevel(),
       hooks: this.hooks,
+      review: this.reviewSettings,
     });
   }
 
@@ -215,6 +269,7 @@ export class SideChatRegistry {
       model: model ?? ctx.model,
       thinkingLevel: context.thinkingLevel as ThinkingLevel,
       hooks: this.hooks,
+      review: this.reviewSettings,
     });
   }
 
@@ -258,22 +313,20 @@ export class SideChatRegistry {
     return stateLabel(sideChat.state, this.unread.has(sideChat.id));
   }
 
-  /** Redraws the widget and the approval note, when what they show changed. */
+  /** Redraws the widget when what it shows changed. */
   private refreshStatus(): void {
     const ctx = this.mainContext;
     if (!ctx?.hasUI) return;
     const rows: StatusRow[] = this.sideChats
       .filter((sideChat) => sideChat.hasMessages)
       .map((sideChat) => ({ title: sideChat.title, label: this.labelOf(sideChat) }));
-    const waiting = this.sideChats.find((sideChat) => sideChat.approvals.length > 0 && sideChat.id !== this.openSideChatId);
-    const key = `${statusKey(rows)}\u0002${waiting?.id ?? ""}`;
+    const key = statusKey(rows);
     if (key === this.shownStatus) return;
     this.shownStatus = key;
     ctx.ui.setWidget(WIDGET_KEY, rows.length === 0 ? undefined : statusWidget(rows));
-    ctx.ui.setStatus(APPROVAL_STATUS_KEY, waiting ? ctx.ui.theme.fg("warning", approvalNote(waiting.title)) : undefined);
   }
 
-  private async openOverlay(sideChat: SideChat, ctx: ExtensionCommandContext, startInInput: boolean): Promise<void> {
+  private async openOverlay(sideChat: SideChat, ctx: ExtensionContext): Promise<void> {
     this.openSideChatId = sideChat.id;
     this.unread.delete(sideChat.id);
     this.refreshStatus();
@@ -285,12 +338,13 @@ export class SideChatRegistry {
             theme,
             keybindings,
             sideChat,
-            startInInput,
             actions: {
               close: () => done(),
               delete: () => void this.confirmDelete(sideChat, ctx, done),
               bringBack: () => this.bringBack(sideChat, ctx),
               pickModel: () => this.pickModel(sideChat, ctx),
+              cycleReviewerEffort: () => this.cycleReviewerEffort(sideChat),
+              pickReviewerModel: () => this.pickReviewerModel(sideChat, ctx),
             },
           }),
         { overlay: true, overlayOptions: { width: "80%", minWidth: 40, anchor: "center" } },
@@ -303,7 +357,7 @@ export class SideChatRegistry {
     else this.refreshStatus();
   }
 
-  private async confirmDelete(sideChat: SideChat, ctx: ExtensionCommandContext, close: () => void): Promise<void> {
+  private async confirmDelete(sideChat: SideChat, ctx: ExtensionContext, close: () => void): Promise<void> {
     if (sideChat.hasMessages) {
       const confirmed = await ctx.ui.confirm(
         "Delete this side chat?",
@@ -315,23 +369,59 @@ export class SideChatRegistry {
     close();
   }
 
-  private async pickModel(sideChat: SideChat, ctx: ExtensionCommandContext): Promise<OverlayNotice | undefined> {
+  private async pickModel(sideChat: SideChat, ctx: ExtensionContext): Promise<OverlayNotice | undefined> {
     if (sideChat.busy) return { text: BUSY_SETTING_MESSAGE, tone: "warning" };
-    const model = await ctx.ui.custom<Model<Api> | undefined>(
+    const result = await ctx.ui.custom<ModelPickerResult>(
       (_tui, theme, keybindings, done) =>
         new ModelPicker({ theme, keybindings, models: ctx.modelRegistry.getAvailable(), current: sideChat.model, done }),
       { overlay: true, overlayOptions: { width: "60%", minWidth: 40, anchor: "center" } },
     );
-    if (!model) return undefined;
+    if (!result || result === "follow") return undefined;
     try {
-      await sideChat.setModel(model);
-      return { text: `Model: ${modelKey(model)}, thinking ${sideChat.thinkingLevel ?? "off"}, from the next run on.`, tone: "success" };
+      await sideChat.setModel(result);
+      return { text: `Model: ${modelKey(result)}, thinking ${sideChat.thinkingLevel ?? "off"}, from the next run on.`, tone: "success" };
     } catch (error) {
       return { text: error instanceof Error ? error.message : String(error), tone: "error" };
     }
   }
 
-  private bringBack(sideChat: SideChat, ctx: ExtensionCommandContext): OverlayNotice {
+  private cycleReviewerEffort(sideChat: SideChat): OverlayNotice {
+    const reviewer = sideChat.reviewer;
+    if (!reviewer.model) return { text: "Choose a model first.", tone: "warning" };
+    const next = nextThinkingLevel(reviewer.model, reviewer.effort);
+    return this.savedNotice(`Reviewer effort: ${next}`, this.saveReviewSettings({ ...this.reviewConfig, effort: next }));
+  }
+
+  private async pickReviewerModel(sideChat: SideChat, ctx: ExtensionContext): Promise<OverlayNotice | undefined> {
+    const current = sideChat.reviewer.model;
+    const result = await ctx.ui.custom<ModelPickerResult>(
+      (_tui, theme, keybindings, done) =>
+        new ModelPicker({
+          theme,
+          keybindings,
+          models: ctx.modelRegistry.getAvailable(),
+          current,
+          title: "High-risk reviewer model",
+          followOption: {
+            label: "Same as side chat",
+            description: sideChat.model ? `Follows ${modelKey(sideChat.model)}` : "Follows the side chat's current model",
+            selected: this.reviewConfig.model === undefined,
+          },
+          done,
+        }),
+      { overlay: true, overlayOptions: { width: "60%", minWidth: 40, anchor: "center" } },
+    );
+    if (result === undefined) return undefined;
+    if (result === "follow") {
+      const saveError = this.saveReviewSettings({ effort: this.reviewConfig.effort });
+      return this.savedNotice(`Reviewer model: same as side chat, effort ${sideChat.reviewer.effort}`, saveError);
+    }
+    const keptEffort = clampThinkingLevel(result, this.reviewConfig.effort) as ThinkingLevel;
+    const saveError = this.saveReviewSettings({ model: { provider: result.provider, id: result.id }, effort: keptEffort });
+    return this.savedNotice(`Reviewer model: ${modelKey(result)}, effort ${keptEffort}`, saveError);
+  }
+
+  private bringBack(sideChat: SideChat, ctx: ExtensionContext): OverlayNotice {
     const ownEntries = sideChat.ownEntries();
     const blocked = bringBackBlockedReason({
       sideChatId: sideChat.id,

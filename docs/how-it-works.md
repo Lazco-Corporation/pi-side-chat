@@ -30,7 +30,7 @@ Its tools are `read`, `grep`, `find`, `ls`, `bash`, `edit`, `write`, and `main_t
 
 ## Bring back
 
-Press `b` to give the main thread what the side chat found.
+Press `Ctrl+B` to give the main thread what the side chat found.
 The note goes with the next message that you send in the main thread.
 Until then, the footer of pi shows `Bring back waits: <title>`.
 The note shows in the chat after your message.
@@ -52,13 +52,14 @@ Bring back is available when all of these are true:
 - No other side chat waits to go back.
 
 When Bring back is not available, the overlay says why.
-Press `b` again in the same side chat to replace the note with the newest state.
+Press `Ctrl+B` again in the same side chat to replace the note with the newest state.
 
 ## Side chat changes
 
 A side chat does not tell the main agent what you asked.
 It tells the main agent which files it changed, so that the main agent does not work from an old copy.
 Only `edit` and `write` calls are tracked, because their arguments name the file.
+A `bash` call that writes files, such as `sed -i` or `> file`, is not tracked, so it goes to the [high-risk reviewer](../README.md#high-risk-review) first.
 
 ### The change note
 
@@ -87,7 +88,7 @@ When the main session is saved, each side chat is saved as a pi session file of 
 - **When the file is written.** The extension writes the file when the first message goes out. A side chat that never got a message leaves no file.
 - **What the file holds.** The file starts with a copy of what the side chat got from the main thread, so the side chat opens without the main session file. Its header names the main session file.
 - **Coming back.** When the main session starts again, for example after `/resume` or `pi -c`, its side chats show in the `/side` list again, with their model and thinking level. A run that was in progress when pi stopped does not continue by itself.
-- **Deleting.** In the overlay, `d` and then Yes delete the file. The folder goes too when the file was the last one.
+- **Deleting.** In the overlay, `Ctrl+D` (when the input box is empty) and then Yes delete the file. The folder goes too when the file was the last one.
 - **Cleanup.** At each session start, the extension deletes side chat files whose main session file is gone, and the folders that become empty. Pi writes a new main session file only after the first reply, so only files older than one hour are deleted.
 
 With `--no-session`, side chats stay in memory and end with the session.

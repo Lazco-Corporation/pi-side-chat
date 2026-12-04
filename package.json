@@ -1,7 +1,7 @@
 {
   "name": "@lazco/pi-side-chat",
   "version": "0.2.2",
-  "description": "Pi extension: /side and /btw open a side chat beside the main thread, with its own tools, model, and approvals",
+  "description": "Pi extension: /side, /btw, and Ctrl+S open a side chat beside the main thread, with its own tools, model, and a reviewer for risky calls",
   "type": "module",
   "license": "AGPL-3.0-or-later",
   "author": "Lazco Corporation (拉資科科技有限公司)",
@@ -46,6 +46,7 @@
     "@earendil-works/pi-coding-agent": "1.4.0",
     "@earendil-works/pi-tui": "1.4.0",
     "@types/node": "^22.20.1",
+    "@types/shell-quote": "^1.7.5",
     "typescript": "^5.9.2"
   },
   "scripts": {
@@ -54,6 +55,7 @@
     "release": "bash scripts/release.sh"
   },
   "dependencies": {
-    "get-east-asian-width": "^1.6.0"
+    "get-east-asian-width": "^1.6.0",
+    "shell-quote": "^1.12.0"
   }
 }

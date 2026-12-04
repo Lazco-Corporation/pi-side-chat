@@ -3,6 +3,27 @@
 All releases of `@lazco/pi-side-chat` are in this file.
 The newest release is at the top.
 
+## [0.3.0] - 2026-12-04
+
+### Added
+
+- A reviewer model checks each side chat call that can clash with the main agent or cannot be undone, before it runs: git state changes, dependency changes, files that `bash` rewrites, deletes, moves, process kills, pushes, publishes, deploys, and system commands.
+- The reviewer reads your side chat messages and what the main agent does, and blocks a call that you did not ask for. A blocked call shows `⊘ … blocked` with the reason.
+- `Ctrl+R` steps through the reviewer's thinking effort, and `Alt+R` chooses the reviewer model. Both are saved in `~/.pi/agent/side-chat.json`.
+- `Ctrl+S` on the main screen opens side chats, the same as `/side`.
+- The overlay has a multi-line editor that is always open, with mouse selection in the transcript and the editor.
+
+### Changed
+
+- Every other side chat call runs at once, also in the first run.
+- The overlay keys changed: `Esc` or `Ctrl+S` closes the overlay and leaves a run going, `Ctrl+C` clears the editor or stops the run, `Ctrl+B` brings back, `Ctrl+L` chooses the model, `Shift+Tab` steps the thinking level, `Ctrl+X` copies the newest reply, and `Ctrl+D` deletes the side chat.
+- The widget shows `reviewing` instead of `waits for approval`.
+
+### Removed
+
+- The approval of each `bash`, `edit`, and `write` call, the `ask` and `auto` modes, and the `p` key.
+- The one-letter keys of the overlay's browse mode.
+
 ## [0.2.2] - 2026-11-14
 
 ### Changed
@@ -43,6 +64,7 @@ The newest release is at the top.
 - When a side chat changes files with `edit` or `write`, the main agent gets a note that names them.
 - The main agent's first `edit` or `write` of such a file is stopped until it reads the file again.
 
+[0.3.0]: https://github.com/Lazco-Corporation/pi-side-chat/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/Lazco-Corporation/pi-side-chat/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/Lazco-Corporation/pi-side-chat/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Lazco-Corporation/pi-side-chat/compare/v0.1.0...v0.2.0

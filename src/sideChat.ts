@@ -7,28 +7,33 @@ import {
   type SessionEntry,
   SessionManager,
 } from "@earendil-works/pi-coding-agent";
-import { DENIED_REASON, describeToolCall, needsApproval, nextPermissionMode, type PermissionMode } from "./approval.ts";
 import { CHANGE_TOOL_NAMES, resolveToolPath } from "./changes.ts";
 import { createChildSession, type ThinkingLevel } from "./child.ts";
 import { buildSideChatContext } from "./context.ts";
 import { activitySince, type ForkPoint } from "./fork.ts";
-import { createMainThreadReadTool } from "./mainThreadRead.ts";
-import { SIDE_CHAT_ENTRY_TYPE, type SideChatMarker, storeSession } from "./store.ts";
+import { createMainThreadReadTool, type MainThreadSnapshot, renderMainThreadState } from "./mainThreadRead.ts";
 import { modelKey, nextThinkingLevel } from "./modelPicker.ts";
+import { DEFAULT_REVIEW_EFFORT, type ReviewConfig } from "./reviewConfig.ts";
+import { type ReviewDecision, type ReviewRequest, reviewHighRiskCall } from "./reviewer.ts";
+import { SIDE_CHAT_ENTRY_TYPE, type SideChatMarker, storeSession } from "./store.ts";
+import { type ActiveReview, gateToolCall, type ReviewerChoice, type ToolGateDeps } from "./toolGate.ts";
 import { streamingText, type TranscriptItem, transcriptFromEntries } from "./transcript.ts";
 
 /**
- * One side chat: its agent session, its permission mode, and the tool calls that wait for the user.
+ * One side chat: its agent session, model settings, and automatic high-risk tool call review.
  *
  * The agent session starts with the first message, so a side chat that the user opens and closes
- * without a message costs nothing.
+ * without a message costs nothing. Normal tool calls run automatically; calls that match the
+ * high-risk list are checked by the reviewer model before executing.
  */
 
 /** The custom message that carries the side chat context with the first question. */
 export const SIDE_CHAT_CONTEXT_TYPE = "side-chat-context";
 export const DEFAULT_TITLE = "Side chat";
-export const BUSY_SETTING_MESSAGE = "Wait for this run to end, or press esc to stop it.";
+export const BUSY_SETTING_MESSAGE = "Wait for this run to end, or press Ctrl+C to stop it.";
 const TITLE_MAX_CHARS = 60;
+/** How much of the main thread's activity the reviewer reads. */
+const REVIEW_MAIN_STATE_MAX_CHARS = 3_000;
 
 /** What a side chat reads from the main session. */
 export interface MainThread {
@@ -41,12 +46,26 @@ export interface MainThread {
   systemPrompt(): string;
 }
 
-export type SideChatState = "draft" | "starting" | "running" | "approval" | "idle";
+export type SideChatState = "draft" | "starting" | "running" | "reviewing" | "idle";
 
-export interface PendingApproval {
-  toolName: string;
-  summary: string;
-  resolve: (approved: boolean) => void;
+/** Which model reviews: the chosen reviewer model, or the side chat's own model. */
+export interface ReviewerResolution {
+  model: Model<Api> | undefined;
+  /** The chosen reviewer model, when it has no key or login and the side chat's model stands in. */
+  unavailable?: string;
+}
+
+export interface ReviewSettingsProvider {
+  config(): ReviewConfig;
+  resolve(sideChatModel: Model<Api> | undefined): ReviewerResolution;
+}
+
+/** The reviewer as the overlay shows it. */
+export interface ReviewerStatus extends ReviewerResolution {
+  /** Clamped to what the reviewer model supports. */
+  effort: ThinkingLevel;
+  /** True when the user chose a reviewer model instead of following the side chat's model. */
+  custom: boolean;
 }
 
 /** What the extension learns from a side chat as it runs. */
@@ -73,6 +92,9 @@ export interface SideChatOptions {
   model: Model<Api> | undefined;
   thinkingLevel: ThinkingLevel | undefined;
   hooks: SideChatHooks;
+  review?: ReviewSettingsProvider;
+  /** Injectable reviewer call for testing. Defaults to `reviewHighRiskCall`. */
+  reviewCall?: (request: ReviewRequest) => Promise<ReviewDecision>;
 }
 
 export type SendResult = "sent" | "queued" | "busy" | "empty";
@@ -84,16 +106,22 @@ export function titleFromQuestion(question: string): string {
   return line.length <= TITLE_MAX_CHARS ? line : `${line.slice(0, TITLE_MAX_CHARS - 1)}…`;
 }
 
+const DEFAULT_REVIEW_PROVIDER: ReviewSettingsProvider = {
+  config: () => ({ effort: DEFAULT_REVIEW_EFFORT }),
+  resolve: (sideChatModel) => ({ model: sideChatModel }),
+};
+
 export class SideChat {
   readonly id: string;
   title = DEFAULT_TITLE;
-  mode: PermissionMode = "ask";
   /** Set when the last attempt to start or run the side chat failed. */
   error: string | undefined;
-  readonly approvals: PendingApproval[] = [];
+  readonly activeReviews: ActiveReview[] = [];
   private readonly fork: ForkPoint;
   private readonly main: MainThread;
   private readonly hooks: SideChatHooks;
+  private readonly review: ReviewSettingsProvider;
+  private readonly reviewCall: (request: ReviewRequest) => Promise<ReviewDecision>;
   /** Files that the current run changed, in the order of their first change. */
   private readonly runChanges = new Set<string>();
   private readonly storeDir: string | undefined;
@@ -103,8 +131,6 @@ export class SideChat {
   private session: AgentSession | undefined;
   private sessionStart: Promise<AgentSession> | undefined;
   private contextDelivered = false;
-  /** True during the run that carries the side chat context: every change asks first then. */
-  private contextRun = false;
   /** True from a send until the run settles. */
   private runActive = false;
   private streamingMessage: unknown;
@@ -125,6 +151,8 @@ export class SideChat {
     }
     this.main = options.main;
     this.hooks = options.hooks;
+    this.review = options.review ?? DEFAULT_REVIEW_PROVIDER;
+    this.reviewCall = options.reviewCall ?? reviewHighRiskCall;
     this.draftModel = options.model;
     this.draftThinkingLevel = options.thinkingLevel;
   }
@@ -136,7 +164,7 @@ export class SideChat {
   }
 
   get state(): SideChatState {
-    if (this.approvals.length > 0) return "approval";
+    if (this.activeReviews.length > 0) return "reviewing";
     if (this.runActive) return this.session ? "running" : "starting";
     return this.sessionManager ? "idle" : "draft";
   }
@@ -145,17 +173,20 @@ export class SideChat {
     return this.runActive;
   }
 
-  /** True during the run that carries the side chat context. */
-  get inContextRun(): boolean {
-    return this.contextRun;
-  }
-
   get model(): Model<Api> | undefined {
     return this.session?.model ?? this.draftModel;
   }
 
   get thinkingLevel(): ThinkingLevel | undefined {
     return this.session?.thinkingLevel ?? this.draftThinkingLevel;
+  }
+
+  /** The model and effort that check this side chat's high-risk calls. */
+  get reviewer(): ReviewerStatus {
+    const config = this.review.config();
+    const resolution = this.review.resolve(this.model);
+    const effort = resolution.model ? (clampThinkingLevel(resolution.model, config.effort) as ThinkingLevel) : config.effort;
+    return { ...resolution, effort, custom: config.model !== undefined };
   }
 
   /** True once the user sent a message. A side chat without one is dropped when it closes. */
@@ -219,9 +250,9 @@ export class SideChat {
     return next;
   }
 
-  togglePermissionMode(): void {
-    this.mode = nextPermissionMode(this.mode);
-    this.changed();
+  /** Notifies listeners after a shared setting (such as reviewer effort/model) changes. */
+  notifySettingsChanged(): void {
+    this.notify();
   }
 
   /** Sends a message. While the side chat runs, the message waits for the run to end. */
@@ -246,7 +277,6 @@ export class SideChat {
       const session = await this.ensureSession();
       if (!this.contextDelivered) {
         this.contextDelivered = true;
-        this.contextRun = true;
         // The context rides with the question as a hidden message, so the question stays the user's own text.
         await session.sendCustomMessage(
           {
@@ -269,23 +299,16 @@ export class SideChat {
     }
   }
 
-  /** Stops the run. Calls that wait for the user count as denied. */
+  /** Stops the run and cancels any in-flight high-risk review. */
   async abort(): Promise<void> {
-    this.denyAll();
+    this.abortReviews();
     await this.session?.abort();
-  }
-
-  answerApproval(approved: boolean): void {
-    const approval = this.approvals.shift();
-    if (!approval) return;
-    approval.resolve(approved);
-    this.changed();
   }
 
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    this.denyAll();
+    this.abortReviews();
     this.unsubscribe?.();
     const session = this.session;
     this.session = undefined;
@@ -293,8 +316,8 @@ export class SideChat {
     this.listeners.clear();
   }
 
-  private denyAll(): void {
-    for (const approval of this.approvals.splice(0)) approval.resolve(false);
+  private abortReviews(): void {
+    for (const review of this.activeReviews.splice(0)) review.abort.abort();
   }
 
   private ensureSession(): Promise<AgentSession> {
@@ -318,10 +341,7 @@ export class SideChat {
       modelRegistry: this.main.modelRegistry,
       gate: this.gate,
       customTools: [
-        createMainThreadReadTool(() => ({
-          running: !this.main.isIdle(),
-          activity: activitySince(this.main.branch(), this.fork.leafId),
-        })),
+        createMainThreadReadTool(() => this.mainThreadSnapshot()),
       ],
     });
     if (this.disposed) {
@@ -368,9 +388,8 @@ export class SideChat {
 
   private endRun(): void {
     this.runActive = false;
-    this.contextRun = false;
     this.streamingMessage = undefined;
-    this.denyAll();
+    this.abortReviews();
     if (this.runChanges.size > 0) {
       const paths = [...this.runChanges];
       this.runChanges.clear();
@@ -379,13 +398,39 @@ export class SideChat {
     this.changed();
   }
 
-  /** The side chat's own extension: it holds every change for the user's answer when the mode asks for it. */
+  private mainThreadSnapshot(): MainThreadSnapshot {
+    return { running: !this.main.isIdle(), activity: activitySince(this.main.branch(), this.fork.leafId) };
+  }
+
+  private gateDeps(): ToolGateDeps {
+    return {
+      cwd: this.main.cwd,
+      modelRegistry: this.main.modelRegistry,
+      isClosed: () => this.disposed,
+      reviewer: (): ReviewerChoice | undefined => {
+        const { model, effort, unavailable } = this.reviewer;
+        return model ? { model, effort, ...(unavailable ? { unavailable } : {}) } : undefined;
+      },
+      // The session holds the user message before the model calls a tool, so the transcript has it.
+      userMessages: () => this.transcript().flatMap((item) => (item.kind === "user" ? [item.text] : [])),
+      mainThreadState: () => renderMainThreadState(this.mainThreadSnapshot(), REVIEW_MAIN_STATE_MAX_CHARS),
+      review: (request) => this.reviewCall(request),
+      startReview: (active) => {
+        this.activeReviews.push(active);
+        this.changed();
+        return () => {
+          const index = this.activeReviews.indexOf(active);
+          if (index >= 0) this.activeReviews.splice(index, 1);
+          this.changed();
+        };
+      },
+    };
+  }
+
+  /** The side chat's own extension: high-risk calls go to the reviewer, and changed files are recorded. */
   private readonly gate: ExtensionFactory = (childPi) => {
-    childPi.on("tool_call", async (event) => {
-      if (!needsApproval(event.toolName, this.mode, this.contextRun)) return undefined;
-      const approved = await this.requestApproval(event.toolName, event.input);
-      return approved ? undefined : { block: true, reason: DENIED_REASON };
-    });
+    childPi.on("tool_call", (event) => gateToolCall(event.toolName, event.input, this.gateDeps()));
+
     childPi.on("tool_result", async (event) => {
       if (event.isError || !CHANGE_TOOL_NAMES.has(event.toolName)) return undefined;
       const path = resolveToolPath(this.main.cwd, event.input);
@@ -395,14 +440,6 @@ export class SideChat {
       return undefined;
     });
   };
-
-  private requestApproval(toolName: string, input: unknown): Promise<boolean> {
-    if (this.disposed) return Promise.resolve(false);
-    return new Promise((resolve) => {
-      this.approvals.push({ toolName, summary: describeToolCall(toolName, input), resolve });
-      this.changed();
-    });
-  }
 
   /** A change to the entries or the state: the transcript is built again. */
   private changed(): void {
