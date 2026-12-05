@@ -22,7 +22,7 @@ It starts from what the main thread knows, and it can read and change files in t
 - **It starts from the main thread.** It gets the main conversation, plus a digest of up to 8000 characters of what the main agent did since its last finished run. See [what the side chat reads](docs/how-it-works.md#what-the-side-chat-reads).
 - **Calls run at once, and a reviewer checks the risky ones.** Everyday calls run without a stop. A reviewer model checks the calls that can clash with the main agent or cannot be undone, such as `git stash`, `bun install`, or `rm`. See [High-risk review](#high-risk-review).
 - **Type at once.** Open a side chat with `Ctrl+S` or `/side`, and type in a multi-line editor. `Esc` or `Ctrl+S` closes it, and a run continues in the background.
-- **One shortcut to bring back.** Press `Ctrl+B`, and the side chat goes into the next main message, at most 20000 characters. See [Bring back](#bring-back).
+- **One key to bring back.** Type what the main agent should do, and press `Ctrl+B`. The side chat model writes a short handoff note, and the note and your instruction go to the main agent at once, also while it runs. See [Bring back](#bring-back).
 - **The main agent learns what changed.** It gets the names of the files that a side chat changed, and its first write to such a file is stopped. See [Side chat changes](#side-chat-changes).
 - **Several side chats, each with its own model.** They run side by side, and they are saved with the main session. See [Several side chats](#several-side-chats).
 
@@ -86,7 +86,8 @@ The editor is always open, so you can type at once.
 | `Shift+Enter`, `Ctrl+J`, or `\` + `Enter` | Insert a new line |
 | `Esc` or `Ctrl+S` | Close the overlay (a running side chat continues in the background) |
 | `Ctrl+C` | Clear the input box; when the input box is empty, stop a running side chat |
-| `Ctrl+B` | Bring the side chat back to the main thread. In this editor, `Ctrl+B` does not move the cursor left: use `←`. |
+| `Ctrl+B` | Bring the side chat back to the main thread, with the text in the editor as the instruction. In this editor, `Ctrl+B` does not move the cursor left: use `←`. |
+| `Ctrl+C` while the handoff note is written | Stop the handoff note. Nothing goes to the main thread. |
 | `Ctrl+L` | Choose the model of the side chat |
 | `Shift+Tab` | Step to the next thinking level of the side chat |
 | `Ctrl+R` | Step to the next high-risk reviewer effort (saved) |
@@ -166,13 +167,22 @@ See the [reviewer test runs](docs/verification.md#reviewer-benchmark) for how ea
 ## Bring back
 
 Press `Ctrl+B` to give the main thread what the side chat found.
-Nothing goes to the main agent at once.
-The note goes with the next message that you send in the main thread, so you decide what the main agent does with it.
+First, the side chat model writes a handoff note: the findings, the changes, and the open questions, in at most 300 words.
+The footer shows `Writing the handoff note…` for a few seconds, and `Ctrl+C` stops it.
+The overlay then closes.
 
-The note holds your questions, the side chat's replies, and one line for each command and changed file.
-It is at most 20000 characters.
-Bring back is available only when both the main agent and the side chat are idle.
-See [Bring back](docs/how-it-works.md#bring-back) for the limits and the other conditions.
+What happens next depends on the editor of the side chat:
+
+| Editor | Main agent | What happens |
+| --- | --- | --- |
+| Holds an instruction, for example "Fix this in the parser" | Idle | The instruction and the note go to the main agent as one message, and the main agent starts at once. |
+| Holds an instruction | Running | The message steers the run: the main agent reads it before its next model call. Until then, pi shows it under `Steering:`, and `Option+Up` (`Alt+Up`) takes it back to the editor. |
+| Empty | Idle | The note waits for your next message in the main thread, and the footer of pi shows `Bring back waits: <title>`. |
+| Empty | Running | Nothing happens. The overlay asks for an instruction. |
+
+The main agent gets the note instead of the whole side chat, so its context gets the findings, not the conversation.
+Each bring back costs one model call of the side chat model, at the thinking effort `low`.
+See [Bring back](docs/how-it-works.md#bring-back) for the other conditions.
 
 ## Side chat changes
 

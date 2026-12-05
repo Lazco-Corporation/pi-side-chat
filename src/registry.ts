@@ -13,8 +13,9 @@ import {
   BRING_BACK_MESSAGE_TYPE,
   bringBackBlockedReason,
   hasFinishedReply,
+  instructionMessage,
   type PendingBringBack,
-  renderBringBack,
+  waitingNote,
 } from "./bringBack.ts";
 import {
   CHANGE_TOOL_NAMES,
@@ -330,6 +331,8 @@ export class SideChatRegistry {
     this.openSideChatId = sideChat.id;
     this.unread.delete(sideChat.id);
     this.refreshStatus();
+    // A bring back ends after the model call, when the user may have closed this overlay already.
+    let open = true;
     try {
       await ctx.ui.custom<void>(
         (tui, theme, keybindings, done) =>
@@ -341,7 +344,18 @@ export class SideChatRegistry {
             actions: {
               close: () => done(),
               delete: () => void this.confirmDelete(sideChat, ctx, done),
-              bringBack: () => this.bringBack(sideChat, ctx),
+              bringBack: async (instruction) => {
+                const result = await this.bringBack(sideChat, ctx, instruction);
+                if (!open) {
+                  ctx.ui.notify(result.text, result.tone === "success" ? "info" : "warning");
+                  return undefined;
+                }
+                if (result.tone === "success") {
+                  done();
+                  return undefined;
+                }
+                return result;
+              },
               pickModel: () => this.pickModel(sideChat, ctx),
               cycleReviewerEffort: () => this.cycleReviewerEffort(sideChat),
               pickReviewerModel: () => this.pickReviewerModel(sideChat, ctx),
@@ -350,6 +364,7 @@ export class SideChatRegistry {
         { overlay: true, overlayOptions: { width: "80%", minWidth: 40, anchor: "center" } },
       );
     } finally {
+      open = false;
       this.openSideChatId = undefined;
     }
     // A side chat that never got a message is not worth keeping.
@@ -421,19 +436,51 @@ export class SideChatRegistry {
     return this.savedNotice(`Reviewer model: ${modelKey(result)}, effort ${keptEffort}`, saveError);
   }
 
-  private bringBack(sideChat: SideChat, ctx: ExtensionContext): OverlayNotice {
-    const ownEntries = sideChat.ownEntries();
+  /**
+   * Writes the handoff note, then sends it with the instruction at once, or lets it wait for the
+   * next main message when there is no instruction. A success closes the overlay.
+   */
+  private async bringBack(sideChat: SideChat, ctx: ExtensionContext, instruction: string): Promise<OverlayNotice> {
+    const trimmed = instruction.trim();
     const blocked = bringBackBlockedReason({
       sideChatId: sideChat.id,
+      hasInstruction: trimmed.length > 0,
       mainIsIdle: ctx.isIdle(),
       mainHasQueuedMessages: ctx.hasPendingMessages(),
       sideChatBusy: sideChat.busy,
-      hasFinishedReply: hasFinishedReply(ownEntries),
+      hasFinishedReply: hasFinishedReply(sideChat.ownEntries()),
+      writingHandoff: sideChat.writingHandoff,
       pending: this.pendingBringBack,
     });
     if (blocked !== null) return { text: blocked, tone: "warning" };
-    this.pendingBringBack = { sideChatId: sideChat.id, title: sideChat.title, text: renderBringBack(sideChat.title, ownEntries) };
-    ctx.ui.setStatus(BRING_BACK_STATUS_KEY, ctx.ui.theme.fg("accent", `Bring back waits: ${sideChat.title}`));
-    return { text: "Brought back. The main thread gets this side chat with your next message there.", tone: "success" };
+
+    const handoff = await sideChat.writeHandoff(trimmed);
+    if (!handoff.ok) {
+      return handoff.aborted
+        ? { text: "Stopped the handoff note. Nothing went to the main thread.", tone: "warning" }
+        : { text: `The handoff note failed: ${handoff.error}`, tone: "error" };
+    }
+
+    if (trimmed.length === 0) {
+      this.pendingBringBack = { sideChatId: sideChat.id, title: sideChat.title, text: waitingNote(sideChat.title, handoff.note) };
+      ctx.ui.setStatus(BRING_BACK_STATUS_KEY, ctx.ui.theme.fg("accent", `Bring back waits: ${sideChat.title}`));
+      return { text: `Brought back "${sideChat.title}". It goes with your next message in the main thread.`, tone: "success" };
+    }
+
+    // A newer note from the same side chat replaces the one that waits.
+    if (this.pendingBringBack?.sideChatId === sideChat.id) {
+      this.pendingBringBack = undefined;
+      ctx.ui.setStatus(BRING_BACK_STATUS_KEY, undefined);
+    }
+    const running = !ctx.isIdle();
+    // `steer` starts a run when the main agent is idle, and joins the run before its next model call when it is not.
+    // Pi reports a failed send as an extension error.
+    this.pi.sendUserMessage(instructionMessage(trimmed, sideChat.title, handoff.note), { deliverAs: "steer" });
+    return {
+      text: running
+        ? `Sent to the running main thread with the handoff from "${sideChat.title}".`
+        : `Sent to the main thread with the handoff from "${sideChat.title}".`,
+      tone: "success",
+    };
   }
 }

@@ -12,12 +12,14 @@ The newest release is at the top.
 - `Ctrl+R` steps through the reviewer's thinking effort, and `Alt+R` chooses the reviewer model. Both are saved in `~/.pi/agent/side-chat.json`.
 - `Ctrl+S` on the main screen opens side chats, the same as `/side`.
 - The overlay has a multi-line editor that is always open, with mouse selection in the transcript and the editor.
+- `Ctrl+B` with an instruction in the editor sends the instruction and a handoff note to the main agent at once. An idle main agent starts a run, and a running main agent gets the message before its next model call.
 
 ### Changed
 
 - Every other side chat call runs at once, also in the first run.
 - The overlay keys changed: `Esc` or `Ctrl+S` closes the overlay and leaves a run going, `Ctrl+C` clears the editor or stops the run, `Ctrl+B` brings back, `Ctrl+L` chooses the model, `Shift+Tab` steps the thinking level, `Ctrl+X` copies the newest reply, and `Ctrl+D` deletes the side chat.
 - The widget shows `reviewing` instead of `waits for approval`.
+- Bring back sends a handoff note that the side chat model writes, instead of the whole side chat. `Ctrl+C` stops the note while it is written.
 
 ### Removed
 

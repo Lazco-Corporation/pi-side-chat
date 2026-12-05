@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type { ModelRegistry } from "@earendil-works/pi-coding-agent";
+import type { HandoffRequest, HandoffResult } from "../src/handoff.ts";
 import { DEFAULT_REVIEW_EFFORT } from "../src/reviewConfig.ts";
 import { SideChat } from "../src/sideChat.ts";
 
@@ -114,4 +115,45 @@ test("a side chat that failed to start tries again with the next message", async
   assert.equal(await sideChat.send("two"), "sent");
   await done;
   assert.equal(sideChat.error, "second failure");
+});
+
+test("the handoff note uses the side chat's model, shows while it is written, and runs once at a time", async () => {
+  const requests: HandoffRequest[] = [];
+  let finish: (result: HandoffResult) => void = () => {};
+  const sideChat = new SideChat({
+    fork: { leafId: null, inherited: [] },
+    main: {
+      cwd: "/work",
+      sessionFile: undefined,
+      modelRegistry: { hasConfiguredAuth: () => true } as unknown as ModelRegistry,
+      branch: () => [],
+      isIdle: () => true,
+      systemPrompt: () => "",
+    },
+    model: model("start", true),
+    thinkingLevel: "high",
+    hooks: { fileChanged: () => {}, runChangedFiles: () => {} },
+    handoffCall: (request) => {
+      requests.push(request);
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    },
+  });
+  const first = sideChat.writeHandoff("Fix it.");
+  assert.equal(sideChat.writingHandoff, true);
+  assert.deepEqual(await sideChat.writeHandoff(""), { ok: false, aborted: false, error: "The handoff note is being written." });
+  finish({ ok: true, note: "- Findings: x" });
+  assert.deepEqual(await first, { ok: true, note: "- Findings: x" });
+  assert.equal(sideChat.writingHandoff, false);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0]?.model.id, "start");
+  assert.equal(requests[0]?.instruction, "Fix it.");
+
+  const stopped = sideChat.writeHandoff("");
+  assert.equal(requests[1]?.instruction, undefined);
+  sideChat.stopHandoff();
+  assert.equal(requests[1]?.signal?.aborted, true);
+  finish({ ok: false, aborted: true, error: "Cancelled." });
+  assert.equal((await stopped).ok, false);
 });

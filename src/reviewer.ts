@@ -1,8 +1,9 @@
-import { type Api, clampThinkingLevel, type Context, type Model } from "@earendil-works/pi-ai";
+import type { Api, Model } from "@earendil-works/pi-ai";
 import type { ModelRegistry } from "@earendil-works/pi-coding-agent";
 import type { ThinkingLevel } from "./child.ts";
 import { compactText } from "./context.ts";
 import type { HighRiskMatch } from "./highRisk.ts";
+import { callModelForText } from "./modelText.ts";
 
 /**
  * The reviewer model that checks a high-risk side chat call before it runs.
@@ -156,44 +157,15 @@ export function parseReviewResponse(text: string): ReviewDecision {
   return { allowed: false, reason: `Reviewer returned an unreadable response: ${compactText(trimmed, 120)}` };
 }
 
-function extractAssistantText(content: readonly { type: string; text?: string }[]): string {
-  return content
-    .filter((part): part is { type: "text"; text: string } => part.type === "text" && typeof part.text === "string")
-    .map((part) => part.text)
-    .join("\n");
-}
-
 export async function reviewHighRiskCall(request: ReviewRequest): Promise<ReviewDecision> {
-  if (request.signal?.aborted) return { allowed: false, reason: "Review cancelled." };
-  const clamped = clampThinkingLevel(request.model, request.effort) as ThinkingLevel;
-  const context: Context = {
+  const result = await callModelForText({
+    modelRegistry: request.modelRegistry,
+    model: request.model,
+    effort: request.effort,
     systemPrompt: REVIEWER_SYSTEM_PROMPT,
-    messages: [
-      {
-        role: "user",
-        content: buildReviewPrompt(request),
-        timestamp: Date.now(),
-      },
-    ],
-  };
-  try {
-    const stream = request.modelRegistry.streamSimple(request.model, context, {
-      ...(clamped !== "off" ? { reasoning: clamped } : {}),
-      ...(request.signal ? { signal: request.signal } : {}),
-    });
-    const message = await stream.result();
-    if (message.stopReason === "aborted") {
-      return { allowed: false, reason: "Review cancelled." };
-    }
-    if (message.stopReason === "error") {
-      return { allowed: false, reason: `Reviewer model error: ${message.errorMessage ?? "unknown error"}` };
-    }
-    return parseReviewResponse(extractAssistantText(message.content as readonly { type: string; text?: string }[]));
-  } catch (error) {
-    if (request.signal?.aborted) return { allowed: false, reason: "Review cancelled." };
-    return {
-      allowed: false,
-      reason: `Reviewer call failed: ${error instanceof Error ? error.message : String(error)}`,
-    };
-  }
+    prompt: buildReviewPrompt(request),
+    ...(request.signal ? { signal: request.signal } : {}),
+  });
+  if (result.ok) return parseReviewResponse(result.text);
+  return { allowed: false, reason: result.aborted ? "Review cancelled." : `Reviewer model error: ${result.error}` };
 }

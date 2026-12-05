@@ -4,15 +4,17 @@ import { digestLines } from "./context.ts";
 /**
  * Bring back: what the main thread gets from a side chat when the user asks for it.
  *
- * It does not start a main run. It waits for the user's next message in the main thread and goes
- * with it, like T3 Code's merge-back, so the user decides what the main agent does with it.
- * Only one side chat can wait at a time, so two notes never pile up unseen.
+ * The side chat model first writes a handoff note from the side chat (see `handoff.ts`).
+ * With an instruction, the note and the instruction go to the main agent at once, as one user
+ * message: it starts a run, or steers a run in progress. Without one, the note waits for the
+ * user's next message in the main thread, so the user decides what the main agent does with it.
+ * Only one note can wait at a time, so two notes never pile up unseen.
  */
 
 export const BRING_BACK_MESSAGE_TYPE = "side-chat-bring-back";
-/** One message of the side chat keeps this many characters. */
+/** One message of the side chat keeps this many characters in the handoff input. */
 export const BRING_BACK_ITEM_MAX_CHARS = 4_000;
-/** The whole note stays under this size, keeping the newest part. */
+/** The handoff input stays under this size, keeping the newest part. */
 export const BRING_BACK_MAX_CHARS = 20_000;
 
 export interface PendingBringBack {
@@ -23,18 +25,25 @@ export interface PendingBringBack {
 
 export interface BringBackCheck {
   sideChatId: string;
+  /** True when the user typed an instruction, which goes to the main agent at once. */
+  hasInstruction: boolean;
   mainIsIdle: boolean;
   mainHasQueuedMessages: boolean;
   sideChatBusy: boolean;
   hasFinishedReply: boolean;
+  writingHandoff: boolean;
   pending: PendingBringBack | undefined;
 }
 
 /** Why Bring back is not available now, or null when it is. */
 export function bringBackBlockedReason(check: BringBackCheck): string | null {
-  if (!check.mainIsIdle || check.mainHasQueuedMessages) return "Available when the main thread is idle.";
   if (check.sideChatBusy) return "Available when the side chat is idle.";
+  if (check.writingHandoff) return "The handoff note is being written. Press Ctrl+C to stop it.";
   if (!check.hasFinishedReply) return "Available after a finished reply.";
+  if (check.hasInstruction) return null;
+  if (!check.mainIsIdle || check.mainHasQueuedMessages) {
+    return "The main thread is running. Type an instruction, then press Ctrl+B to send it now.";
+  }
   if (check.pending && check.pending.sideChatId !== check.sideChatId) {
     return `Side chat "${check.pending.title}" already waits to go back. Send a message in the main thread first.`;
   }
@@ -87,15 +96,10 @@ function deltaBlocks(entry: SessionEntry): string[] {
   return [];
 }
 
-export function renderBringBack(title: string, entries: readonly SessionEntry[]): string {
-  const header = [
-    `Context brought back from side chat "${title}".`,
-    "The user asked these questions beside the main thread. Use what is relevant to the next message.",
-    "",
-    "Side chat delta:",
-  ];
+/** What the side chat said and did after its starting point: the input of the handoff note. */
+export function renderSideChatDelta(entries: readonly SessionEntry[]): string {
   const truncatedLine = "- Earlier items truncated.";
-  let remaining = BRING_BACK_MAX_CHARS - [...header, truncatedLine].join("\n").length;
+  let remaining = BRING_BACK_MAX_CHARS - truncatedLine.length - 1;
   const all = entries.flatMap(deltaBlocks);
   const kept: string[] = [];
   let truncated = false;
@@ -108,5 +112,20 @@ export function renderBringBack(title: string, entries: readonly SessionEntry[])
     kept.unshift(item);
     remaining -= item.length + 1;
   }
-  return [...header, ...(truncated ? [truncatedLine] : []), ...kept].join("\n");
+  return [...(truncated ? [truncatedLine] : []), ...kept].join("\n");
+}
+
+/** The note that waits for the user's next message in the main thread. */
+export function waitingNote(title: string, handoff: string): string {
+  return [
+    `Handoff from side chat "${title}".`,
+    "The user talked with a side chat beside the main thread. Use what is relevant to the next message.",
+    "",
+    handoff,
+  ].join("\n");
+}
+
+/** The user message that carries an instruction and the handoff note to the main agent at once. */
+export function instructionMessage(instruction: string, title: string, handoff: string): string {
+  return [instruction.trim(), "", `Handoff from side chat "${title}":`, "", handoff].join("\n");
 }

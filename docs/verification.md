@@ -215,3 +215,18 @@ The side chat and the reviewer used `oncloud_ai/anthropic-sub/claude-opus-5-5`.
 | `side-chat.json` made read-only, then `Ctrl+R` | The title changed to `review:medium`, and the footer said `Reviewer effort: medium (not saved: EACCES: permission denied, …)`. |
 | `Ctrl+S` in the overlay | The overlay closed, and the widget showed the side chat as `idle`. |
 | All installed extensions: "Run `git status --short`, then `git stash pop`. I ask you to restore my stash." | Both calls ran, `git stash pop` after the review, and the stash list was empty. `Esc` closed the overlay. |
+
+## Bring back with a handoff note and steer
+
+Run on 2026-12-04 in a scratch git repo, in `tmux` 160×50 with `extended-keys on`.
+The first four rows used `pi-bolt --no-extensions --no-session -e src/index.ts`, and the last row used all installed extensions.
+The side chat used `oncloud_ai/anthropic-sub/claude-opus-5-5`.
+
+| Scenario | Result |
+| --- | --- |
+| Empty editor, main idle, `Ctrl+B` | The footer showed `Writing the handoff note… · ^c stop` for about 2 seconds. The overlay closed, and pi's footer showed `Bring back waits: <title>`. The next main message carried `[side-chat-bring-back]` with `Findings` and `Changes` headings, and the main agent answered from it. |
+| Instruction in the editor, main idle, `Ctrl+B` | The footer hint read `^b send to main`. The overlay closed, and the main agent started at once with one user message: the instruction, then `Handoff from side chat "<title>":` and the note. |
+| Main runs `sleep 30`, empty editor, `Ctrl+B` | "The main thread is running. Type an instruction, then press Ctrl+B to send it now." Nothing was sent. |
+| Main runs `sleep 30`, instruction "After your current step, also add the word STEERED to your reply.", `Ctrl+B` | Pi showed the message under `Steering:` with `Option+Up to edit all queued messages`. After the sleep, the main agent read the message before its next model call and replied `SLEPT STEERED`. |
+| `Ctrl+B`, then `Ctrl+C` while the note is written | "Stopped the handoff note. Nothing went to the main thread." Pi's footer showed no waiting note. |
+| All installed extensions, instruction "Reply with exactly the port number that the side chat found.", `Ctrl+B` | The main agent got the instruction and the note, and replied `8080`. With the installed copy of `@lazco/pi-side-chat` also loaded, pi named the two `/btw` commands `/btw:1` and `/btw:2`, so this run used `/btw:1`. |

@@ -31,28 +31,37 @@ Its tools are `read`, `grep`, `find`, `ls`, `bash`, `edit`, `write`, and `main_t
 ## Bring back
 
 Press `Ctrl+B` to give the main thread what the side chat found.
-The note goes with the next message that you send in the main thread.
-Until then, the footer of pi shows `Bring back waits: <title>`.
-The note shows in the chat after your message.
+The text in the side chat's editor is the instruction for the main agent. It can be empty.
 
-### What the note holds
+### The handoff note
 
-- Your questions and the side chat's replies, each cut to 4000 characters.
-- One line for each command and each changed file.
+The side chat model writes the note in one call without tools, at the thinking effort `low`.
+It reads your questions and the side chat's replies, each cut to 4000 characters, and one line for each command and changed file.
+This input is at most 20000 characters, keeps the newest part, and leaves out the conversation that the side chat got from the main thread.
+The note has at most 300 words and 6000 characters, under the headings Findings, Changes, and Open questions.
+With an instruction, the note focuses on it.
 
-The note is at most 20000 characters, and keeps the newest part.
-It leaves out the conversation that the side chat got from the main thread.
+`Ctrl+C` stops the note, and nothing goes to the main thread.
+When the call fails, the overlay shows why, and the instruction stays in the editor.
+
+### Where the note goes
+
+- **With an instruction**, the instruction and the note go as one user message, with pi's `steer` delivery. An idle main agent starts a run at once. A running main agent reads the message before its next model call.
+- **Without an instruction**, the note goes with the next message that you send in the main thread. Until then, the footer of pi shows `Bring back waits: <title>`. The note shows in the chat after your message.
+
+One message carries both parts, because pi's default steering mode delivers one queued message for each model call.
 
 ### When you can bring back
 
 Bring back is available when all of these are true:
 
-- The main agent is idle and has no queued message.
 - The side chat is idle, and its newest reply ended normally.
-- No other side chat waits to go back.
+- No handoff note of this side chat is being written.
+- Without an instruction: the main agent is idle and has no queued message, and no other side chat waits to go back.
 
 When Bring back is not available, the overlay says why.
-Press `Ctrl+B` again in the same side chat to replace the note with the newest state.
+Press `Ctrl+B` again in the same side chat to replace the waiting note with a new one.
+A bring back with an instruction also removes a note of the same side chat that waits.
 
 ## Side chat changes
 

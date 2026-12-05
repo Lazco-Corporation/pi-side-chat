@@ -51,8 +51,11 @@ export interface OverlayNotice {
 export interface SideChatOverlayActions {
   close: () => void;
   delete: () => void;
-  /** Queues the side chat for the main thread's next message, or says why not. */
-  bringBack: () => OverlayNotice;
+  /**
+   * Writes the handoff note and sends it with `instruction` at once, or lets it wait for the next
+   * main message when `instruction` is empty. A success closes the overlay; otherwise it says why.
+   */
+  bringBack: (instruction: string) => Promise<OverlayNotice | undefined>;
   /** Opens the side chat model picker over the overlay. */
   pickModel: () => Promise<OverlayNotice | undefined>;
   /** Cycles the high-risk reviewer thinking effort and persists it. */
@@ -143,7 +146,7 @@ export class SideChatOverlay implements Component, Focusable {
   }
 
   private onSideChatChange(): void {
-    if (this.sideChat.busy) this.startSpinner();
+    if (this.sideChat.busy || this.sideChat.writingHandoff) this.startSpinner();
     else this.stopSpinner();
     this.tui.requestRender();
   }
@@ -162,7 +165,9 @@ export class SideChatOverlay implements Component, Focusable {
 
     // Ctrl+C clears non-empty input; when input is empty, stops a running side chat.
     if (matchesKey(data, "ctrl+c")) {
-      if (this.editor.getText().length > 0) {
+      if (this.sideChat.writingHandoff) {
+        this.sideChat.stopHandoff();
+      } else if (this.editor.getText().length > 0) {
         this.editor.setText("");
         this.tui.requestRender();
       } else if (this.sideChat.busy) {
@@ -210,8 +215,9 @@ export class SideChatOverlay implements Component, Focusable {
 
     // Bring back & copy newest reply.
     if (matchesKey(data, "ctrl+b")) {
-      const notice = this.actions.bringBack();
-      this.showNotice(notice.text, notice.tone);
+      void this.actions.bringBack(this.editor.getText()).then((notice) => {
+        if (notice) this.showNotice(notice.text, notice.tone);
+      });
       return;
     }
     if (matchesKey(data, "ctrl+x")) {
@@ -551,6 +557,10 @@ export class SideChatOverlay implements Component, Focusable {
     const hint = (keys: string, action: string) => `${theme.fg("dim", keys)} ${theme.fg("muted", action)}`;
     const separator = theme.fg("dim", " · ");
     if (this.notice) return theme.fg(this.notice.tone, truncateToWidth(this.notice.text, innerWidth, "…"));
+    if (this.sideChat.writingHandoff) {
+      const spinner = theme.fg("accent", SPINNER_FRAMES[this.spinnerFrame] ?? "");
+      return truncateToWidth(`${spinner} ${theme.fg("muted", "Writing the handoff note…")}${separator}${hint("^c", "stop")}`, innerWidth, "…");
+    }
 
     const scrollable = this.contentHeight > this.viewportHeight;
     const position = scrollable
@@ -558,7 +568,8 @@ export class SideChatOverlay implements Component, Focusable {
       : "";
     const close = hint("esc", "close");
     const stop = this.sideChat.busy ? [hint("^c", "stop")] : [];
-    const bringBack = this.sideChat.busy || lastAssistantText(this.sideChat.transcript()) === undefined ? [] : [hint("^b", "bring back")];
+    const bringBackAction = this.editor.getText().trim().length > 0 ? "send to main" : "bring back";
+    const bringBack = this.sideChat.busy || lastAssistantText(this.sideChat.transcript()) === undefined ? [] : [hint("^b", bringBackAction)];
     const model = this.sideChat.busy ? [] : [hint("^l", "model"), hint("⇧tab", "thinking")];
     const review = [hint("^r", "review effort"), hint("alt+r", "review model")];
     const copy = lastAssistantText(this.sideChat.transcript()) !== undefined ? [hint("^x", "copy")] : [];

@@ -7,10 +7,12 @@ import {
   type SessionEntry,
   SessionManager,
 } from "@earendil-works/pi-coding-agent";
+import { renderSideChatDelta } from "./bringBack.ts";
 import { CHANGE_TOOL_NAMES, resolveToolPath } from "./changes.ts";
 import { createChildSession, type ThinkingLevel } from "./child.ts";
 import { buildSideChatContext } from "./context.ts";
 import { activitySince, type ForkPoint } from "./fork.ts";
+import { type HandoffRequest, type HandoffResult, writeHandoff } from "./handoff.ts";
 import { createMainThreadReadTool, type MainThreadSnapshot, renderMainThreadState } from "./mainThreadRead.ts";
 import { modelKey, nextThinkingLevel } from "./modelPicker.ts";
 import { DEFAULT_REVIEW_EFFORT, type ReviewConfig } from "./reviewConfig.ts";
@@ -95,6 +97,8 @@ export interface SideChatOptions {
   review?: ReviewSettingsProvider;
   /** Injectable reviewer call for testing. Defaults to `reviewHighRiskCall`. */
   reviewCall?: (request: ReviewRequest) => Promise<ReviewDecision>;
+  /** Injectable handoff call for testing. Defaults to `writeHandoff`. */
+  handoffCall?: (request: HandoffRequest) => Promise<HandoffResult>;
 }
 
 export type SendResult = "sent" | "queued" | "busy" | "empty";
@@ -122,6 +126,9 @@ export class SideChat {
   private readonly hooks: SideChatHooks;
   private readonly review: ReviewSettingsProvider;
   private readonly reviewCall: (request: ReviewRequest) => Promise<ReviewDecision>;
+  private readonly handoffCall: (request: HandoffRequest) => Promise<HandoffResult>;
+  /** Set while the handoff note is written. */
+  private handoffAbort: AbortController | undefined;
   /** Files that the current run changed, in the order of their first change. */
   private readonly runChanges = new Set<string>();
   private readonly storeDir: string | undefined;
@@ -153,6 +160,7 @@ export class SideChat {
     this.hooks = options.hooks;
     this.review = options.review ?? DEFAULT_REVIEW_PROVIDER;
     this.reviewCall = options.reviewCall ?? reviewHighRiskCall;
+    this.handoffCall = options.handoffCall ?? writeHandoff;
     this.draftModel = options.model;
     this.draftThinkingLevel = options.thinkingLevel;
   }
@@ -187,6 +195,10 @@ export class SideChat {
     const resolution = this.review.resolve(this.model);
     const effort = resolution.model ? (clampThinkingLevel(resolution.model, config.effort) as ThinkingLevel) : config.effort;
     return { ...resolution, effort, custom: config.model !== undefined };
+  }
+
+  get writingHandoff(): boolean {
+    return this.handoffAbort !== undefined;
   }
 
   /** True once the user sent a message. A side chat without one is dropped when it closes. */
@@ -299,6 +311,33 @@ export class SideChat {
     }
   }
 
+  /** The side chat model's handoff note for the main agent, focused on `instruction` when there is one. */
+  async writeHandoff(instruction: string): Promise<HandoffResult> {
+    const model = this.model;
+    if (!model) return { ok: false, aborted: false, error: "Choose a model first." };
+    if (this.handoffAbort) return { ok: false, aborted: false, error: "The handoff note is being written." };
+    const abort = new AbortController();
+    this.handoffAbort = abort;
+    this.changed();
+    try {
+      return await this.handoffCall({
+        modelRegistry: this.main.modelRegistry,
+        model,
+        title: this.title,
+        delta: renderSideChatDelta(this.ownEntries()),
+        ...(instruction.trim().length > 0 ? { instruction } : {}),
+        signal: abort.signal,
+      });
+    } finally {
+      this.handoffAbort = undefined;
+      this.changed();
+    }
+  }
+
+  stopHandoff(): void {
+    this.handoffAbort?.abort();
+  }
+
   /** Stops the run and cancels any in-flight high-risk review. */
   async abort(): Promise<void> {
     this.abortReviews();
@@ -309,6 +348,7 @@ export class SideChat {
     if (this.disposed) return;
     this.disposed = true;
     this.abortReviews();
+    this.stopHandoff();
     this.unsubscribe?.();
     const session = this.session;
     this.session = undefined;
