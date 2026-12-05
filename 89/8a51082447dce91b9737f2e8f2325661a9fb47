@@ -1,0 +1,47 @@
+README.md
+  s_f6fece07bbc5e4::t_d0221bbd28fac7 25,89-90,170-185
+test/sideChat.test.ts
+  s_f6fece07bbc5e4::t_32cf657e3ac899 5,119-158
+  s_f6fece07bbc5e4::t_ca8dc2f16073fc 159
+src/modelText.ts
+  s_f6fece07bbc5e4::t_79722cbfaffebb 1-47
+src/overlay.ts
+  s_f6fece07bbc5e4::t_47afcb2705a474 54-58,149,168-170,218-220,560-563,571-572
+src/sideChat.ts
+  s_f6fece07bbc5e4::t_6530ecdd1b261d 10,15,100-101,129-131,163,200-203,314-340,351
+src/registry.ts
+  s_f6fece07bbc5e4::t_07ab0133e92bd9 476-478
+  s_f6fece07bbc5e4::t_c44986e855a4a5 16,18,334-335,347-358,367,439-444,447,451-452,456-475,479-484
+CHANGELOG.md
+  s_f6fece07bbc5e4::t_d0221bbd28fac7 15,22
+docs/how-it-works.md
+  s_f6fece07bbc5e4::t_d0221bbd28fac7 34,36,38-42,44-52,59-60,63-64
+src/reviewer.ts
+  s_f6fece07bbc5e4::t_eab025f30ca002 1,6,161-164,166-170
+src/bringBack.ts
+  s_f6fece07bbc5e4::t_b60361ccba9a1f 7-11,15,17,28-29,34,41,43-46,99-100,102,115-130
+test/handoff.test.ts
+  s_f6fece07bbc5e4::t_4d17875b22a289 1-65
+src/handoff.ts
+  s_f6fece07bbc5e4::t_ecf5ee6a54f555 1-74
+docs/verification.md
+  s_f6fece07bbc5e4::t_0e88d629c869b9 218-232
+test/bringBack.test.ts
+  s_f6fece07bbc5e4::t_4d17875b22a289 8-10,16,21,30-32,35,38-44,50-57,65-66,72-73,77,79-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "898a51082447dce91b9737f2e8f2325661a9fb47",
+  "prompts": {},
+  "sessions": {
+    "s_f6fece07bbc5e4": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "01a23e8f-1e6e-728e-8476-24f0f406a0c4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "OnCloud <onc125252@gmail.com>"
+    }
+  }
+}
