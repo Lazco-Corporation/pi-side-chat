@@ -35,7 +35,9 @@ All source sits under `src/`.
 | `reviewConfig.ts` | loading and saving the reviewer model and effort (`~/.pi/agent/side-chat.json`) |
 | `changes.ts` | the files that side chats changed, the stop on the main agent's stale writes, and the change note |
 | `mainThreadRead.ts` | the `main_thread_read` tool |
-| `bringBack.ts` | the Bring back note, when it is available, and the newest reply check |
+| `bringBack.ts` | when Bring back is available, the side chat input of the handoff note, and the messages that carry it |
+| `handoff.ts` | the handoff note: its prompt and the side chat model's call |
+| `modelText.ts` | one model call without tools that returns text, for the reviewer and the handoff note |
 | `modelPicker.ts` | the model list over the overlay (for side chat and reviewer models), and the thinking level steps |
 | `status.ts` | the widget above the editor |
 | `store.ts` | the side chat files: writing, loading, deleting, and removing orphans |
