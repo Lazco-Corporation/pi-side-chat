@@ -1,0 +1,20 @@
+AGENTS.md
+  s_f6fece07bbc5e4::t_1b5c81ddd8466d 26,30-35,39-40,43,49-50
+  s_f6fece07bbc5e4::t_987785a5a1c4b7 24-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a2c54fec611ed2dfd45f6f39717bf362277018d4",
+  "prompts": {},
+  "sessions": {
+    "s_f6fece07bbc5e4": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "01a23e8f-1e6e-728e-8476-24f0f406a0c4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "OnCloud <onc125252@gmail.com>"
+    }
+  }
+}
