@@ -1,0 +1,19 @@
+package.json
+  s_f6fece07bbc5e4::t_4dc5ee6dd32c70 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5aa7fbf2fb59038b1eb704237d87d356f6058be9",
+  "prompts": {},
+  "sessions": {
+    "s_f6fece07bbc5e4": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "01a23e8f-1e6e-728e-8476-24f0f406a0c4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "OnCloud <onc125252@gmail.com>"
+    }
+  }
+}
