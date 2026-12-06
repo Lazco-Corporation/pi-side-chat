@@ -21,26 +21,35 @@ All source sits under `src/`.
 
 | File | What it holds |
 | --- | --- |
-| `index.ts` | the two commands and the main session events |
-| `registry.ts` | the side chats of the main session, the overlay that each command opens, and what the main agent learns from them |
-| `sideChat.ts` | one side chat: its agent session, its permission mode, and the calls that wait for approval |
+| `index.ts` | the `/side` and `/btw` commands, the `Ctrl+S` shortcut, and the main session events |
+| `registry.ts` | the side chats of the main session, the overlay that each command or shortcut opens, reviewer settings, and what the main agent learns from them |
+| `sideChat.ts` | one side chat: its agent session, its model settings, and its reviewer |
 | `child.ts` | builds the agent session of a side chat from the main session's system prompt |
 | `fork.ts` | where a side chat forks off the main branch, and the main activity after that point |
 | `context.ts` | the framing and the activity digest that the side chat gets with its first question |
-| `approval.ts` | which calls wait for the user, in the first run and in each mode |
+| `toolCall.ts` | the file that a tool call names, and its one-line summary |
+| `shellCommand.ts` | splits a `bash` command line into the simple commands that it runs |
+| `highRisk.ts` | the high-risk list: the calls that can clash with the main agent or cannot be undone |
+| `toolGate.ts` | what a side chat does with each tool call: run it at once, or let the reviewer decide |
+| `reviewer.ts` | the reviewer model: its prompt, its call, and the parser that blocks on an unclear answer |
+| `reviewConfig.ts` | loading and saving the reviewer model and effort (`~/.pi/agent/side-chat.json`) |
 | `changes.ts` | the files that side chats changed, the stop on the main agent's stale writes, and the change note |
 | `mainThreadRead.ts` | the `main_thread_read` tool |
-| `bringBack.ts` | the Bring back note, when it is available, and the newest reply check |
-| `modelPicker.ts` | the model list over the overlay, and the thinking level steps |
-| `status.ts` | the widget above the editor and the approval note in the footer |
+| `bringBack.ts` | when Bring back is available, the side chat input of the handoff note, and the messages that carry it |
+| `handoff.ts` | the handoff note: its prompt and the side chat model's call |
+| `modelText.ts` | one model call without tools that returns text, for the reviewer and the handoff note |
+| `modelPicker.ts` | the model list over the overlay (for side chat and reviewer models), and the thinking level steps |
+| `status.ts` | the widget above the editor |
 | `store.ts` | the side chat files: writing, loading, deleting, and removing orphans |
 | `transcript.ts` | the overlay transcript, built from the side chat's own entries |
-| `overlay.ts` | the overlay with the transcript, the approval, the input line, the scroll, and the keys |
+| `overlay.ts` | the overlay with the transcript, the always-on multi-line editor, the scroll, mouse selection, and the keys |
 | `emphasis.ts` | copied from pi-recap: the fix that lets the overlay parse `**` bold and `*` italic next to CJK punctuation |
 | `selection.ts` | copied from pi-recap: the mouse text selection inside the overlay, for fullscreen mode |
 
 `docs/verification.md` records each end-to-end run in Pi-Bolt.
 `spike/l0.ts` is the extension that checked the pi APIs before the first layer. It does not ship.
+`bench/reviewer.ts` runs the reviewer against live models on fixed cases. It does not ship, and each run costs one model call for each case, model, and effort.
+Run it again after a change to `highRisk.ts` or `reviewer.ts`, and record the result in `docs/verification.md`.
 
 ## Testing
 
