@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import { MAX_WIDGET_ROWS, stateLabel, statusKey, widgetLines } from "../src/status.ts";
+import { listOption, MAX_WIDGET_ROWS, stateLabel, statusKey, widgetLines } from "../src/status.ts";
 
 const plainTheme = { fg: (_color: string, text: string) => text } as unknown as Theme;
 
@@ -29,4 +29,13 @@ test("the widget key changes only when a title or a state changes", () => {
   const rows = [{ title: "A", label: stateLabel("running", false) }];
   assert.equal(statusKey(rows), statusKey([{ title: "A", label: stateLabel("running", false) }]));
   assert.notEqual(statusKey(rows), statusKey([{ title: "A", label: stateLabel("idle", true) }]));
+});
+
+test("a /side list row colors its state with the state's tone", () => {
+  const taggingTheme = { fg: (color: string, text: string) => `<${color}>${text}</${color}>` } as unknown as Theme;
+  assert.equal(
+    listOption(1, { title: "Why?", label: stateLabel("idle", true) }, taggingTheme),
+    "2. Why? <dim>·</dim> <success>new reply</success>",
+  );
+  assert.equal(listOption(0, { title: "Why?", label: stateLabel("reviewing", false) }, taggingTheme), "1. Why? <dim>·</dim> <warning>reviewing</warning>");
 });

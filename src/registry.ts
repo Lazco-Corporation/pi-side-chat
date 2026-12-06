@@ -38,7 +38,7 @@ import {
   SideChat,
   type SideChatHooks,
 } from "./sideChat.ts";
-import { type StatusRow, stateLabel, statusKey, statusWidget } from "./status.ts";
+import { listOption, type StatusRow, stateLabel, statusKey, statusWidget } from "./status.ts";
 import {
   deleteStoredSideChat,
   loadStoredSideChats,
@@ -178,7 +178,9 @@ export class SideChatRegistry {
   private async chooseSideChat(ctx: ExtensionContext): Promise<SideChat | undefined | "cancelled"> {
     const listed = this.sideChats.filter((sideChat) => sideChat.hasMessages);
     if (listed.length === 0) return undefined;
-    const options = listed.map((sideChat, index) => `${index + 1}. ${sideChat.title} · ${this.labelOf(sideChat).text}`);
+    const options = listed.map((sideChat, index) =>
+      listOption(index, { title: sideChat.title, label: this.labelOf(sideChat) }, ctx.ui.theme),
+    );
     const choice = await ctx.ui.select("Side chats", [NEW_SIDE_CHAT_OPTION, ...options]);
     if (choice === undefined) return "cancelled";
     if (choice === NEW_SIDE_CHAT_OPTION) return undefined;

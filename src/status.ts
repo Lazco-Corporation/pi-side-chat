@@ -4,7 +4,7 @@ import type { SideChatState } from "./sideChat.ts";
 
 /**
  * What the main screen shows about the side chats while their overlays are closed: a widget above
- * the editor with one row for each side chat.
+ * the editor with one row for each side chat, and the rows of the `/side` list.
  */
 
 export const MAX_WIDGET_ROWS = 5;
@@ -40,6 +40,14 @@ export interface StatusRow {
 /** The text that the widget shows, so the widget is set again only when it changes. */
 export function statusKey(rows: readonly StatusRow[]): string {
   return rows.map((row) => `${row.title}\u0000${row.label.text}`).join("\u0001");
+}
+
+/**
+ * One row of the `/side` list. The state keeps its color on the selected row too, because pi's
+ * selector colors the row first and the state's own color comes after.
+ */
+export function listOption(index: number, row: StatusRow, theme: Theme): string {
+  return `${index + 1}. ${row.title} ${theme.fg("dim", "·")} ${theme.fg(row.label.tone, row.label.text)}`;
 }
 
 export function widgetLines(rows: readonly StatusRow[], theme: Theme, width: number): string[] {

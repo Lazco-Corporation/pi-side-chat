@@ -230,3 +230,13 @@ The side chat used `oncloud_ai/anthropic-sub/claude-opus-5-5`.
 | Main runs `sleep 30`, instruction "After your current step, also add the word STEERED to your reply.", `Ctrl+B` | Pi showed the message under `Steering:` with `Option+Up to edit all queued messages`. After the sleep, the main agent read the message before its next model call and replied `SLEPT STEERED`. |
 | `Ctrl+B`, then `Ctrl+C` while the note is written | "Stopped the handoff note. Nothing went to the main thread." Pi's footer showed no waiting note. |
 | All installed extensions, instruction "Reply with exactly the port number that the side chat found.", `Ctrl+B` | The main agent got the instruction and the note, and replied `8080`. With the installed copy of `@lazco/pi-side-chat` also loaded, pi named the two `/btw` commands `/btw:1` and `/btw:2`, so this run used `/btw:1`. |
+
+## State colors in the `/side` list
+
+Run on 2026-12-06 in `tmux` 140×40 with `pi-bolt --no-extensions --no-session -e src/index.ts`, with two side chats: one idle, and one running.
+`tmux capture-pane -e` kept the color codes.
+
+| Scenario | Result |
+| --- | --- |
+| `Ctrl+S` opens the list | `1. … · idle` had `idle` in the muted color (`38;2;92;99;112`), and `2. … · running` had `running` in the accent color (`38;2;97;175;239`). The `·` was dim. The widget used the same colors. |
+| `↓` selects row 1 | The selected row was in the accent color up to the `·`, and `idle` kept the muted color. |
