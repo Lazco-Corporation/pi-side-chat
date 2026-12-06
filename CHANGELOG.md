@@ -3,7 +3,7 @@
 All releases of `@lazco/pi-side-chat` are in this file.
 The newest release is at the top.
 
-## [0.3.0] - 2026-12-04
+## [0.3.0] - 2026-12-06
 
 ### Added
 
@@ -20,6 +20,10 @@ The newest release is at the top.
 - The overlay keys changed: `Esc` or `Ctrl+S` closes the overlay and leaves a run going, `Ctrl+C` clears the editor or stops the run, `Ctrl+B` brings back, `Ctrl+L` chooses the model, `Shift+Tab` steps the thinking level, `Ctrl+X` copies the newest reply, and `Ctrl+D` deletes the side chat.
 - The widget shows `reviewing` instead of `waits for approval`.
 - Bring back sends a handoff note that the side chat model writes, instead of the whole side chat. `Ctrl+C` stops the note while it is written.
+
+### Fixed
+
+- The `/side` list shows each side chat's state in the same color as the widget, for example `running` in the accent color and `idle` dimmed.
 
 ### Removed
 
