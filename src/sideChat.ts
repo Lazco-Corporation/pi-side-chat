@@ -7,7 +7,7 @@ import {
   type SessionEntry,
   SessionManager,
 } from "@earendil-works/pi-coding-agent";
-import { renderSideChatDelta } from "./bringBack.ts";
+import { BRING_BACK_ENTRY_TYPE, renderSideChatDelta } from "./bringBack.ts";
 import { CHANGE_TOOL_NAMES, resolveToolPath } from "./changes.ts";
 import { createChildSession, type ThinkingLevel } from "./child.ts";
 import { buildSideChatContext } from "./context.ts";
@@ -332,6 +332,12 @@ export class SideChat {
       this.handoffAbort = undefined;
       this.changed();
     }
+  }
+
+  /** Adds a one-line hint to the transcript after a bring back. The model never sees it. */
+  recordBringBack(text: string): void {
+    this.sessionManager?.appendCustomEntry(BRING_BACK_ENTRY_TYPE, { text });
+    this.changed();
   }
 
   stopHandoff(): void {

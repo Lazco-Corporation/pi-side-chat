@@ -529,6 +529,8 @@ export class SideChatOverlay implements Component, Focusable {
         return wrapTextWithAnsi(theme.fg("error", item.text), innerWidth);
       case "stopped":
         return [theme.fg("muted", "Stopped.")];
+      case "note":
+        return [truncateToWidth(theme.fg("muted", item.text), innerWidth, "…")];
     }
   }
 

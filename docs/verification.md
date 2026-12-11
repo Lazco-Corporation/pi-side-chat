@@ -295,3 +295,15 @@ Run on 2026-12-11 in `tmux` 170×30, 140×30, and 100×30 with `pi-bolt --no-ext
 | `^r`, then `⇧tab` | The title read `review:medium`, then `xhigh`. Both keys still worked. |
 
 The `^r` key saves the effort to `~/.pi/agent/side-chat.json`, so the run set it back to `low`.
+
+## Hint line after Bring back
+
+Run on 2026-12-11 in `tmux` 140×40 with `pi-bolt --no-extensions --no-session -e src/index.ts --provider oncloud_ai --model anthropic-sub/claude-haiku-5-5 --thinking low`, in an empty git repo.
+The side chat closes after a Bring back, so the hint shows when the side chat is opened again.
+
+| Scenario | Result |
+| --- | --- |
+| `/side What is 17*23?`, then `Ctrl+B` with an empty input | The overlay closed, and the footer showed `Bring back waits: …`. When the side chat was opened again, the line `Brought back to the main thread. It goes with your next message there.` stood under the reply. |
+| A second question in the same side chat, an instruction typed, then `Ctrl+B` | The main agent got the instruction and the handoff note, and answered both results. When the side chat was opened again, the line `Sent to the main thread with your instruction.` stood under the second reply, below the first hint. |
+
+Not tested: the hint after pi restarts with a saved side chat, and the variant for a running main thread.

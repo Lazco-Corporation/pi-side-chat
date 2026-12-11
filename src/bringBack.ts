@@ -12,6 +12,8 @@ import { digestLines } from "./context.ts";
  */
 
 export const BRING_BACK_MESSAGE_TYPE = "side-chat-bring-back";
+/** The custom entry in the side chat that records a bring back, so the transcript can show a hint line. */
+export const BRING_BACK_ENTRY_TYPE = "side-chat-brought-back";
 /** One message of the side chat keeps this many characters in the handoff input. */
 export const BRING_BACK_ITEM_MAX_CHARS = 4_000;
 /** The handoff input stays under this size, keeping the newest part. */

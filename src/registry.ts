@@ -478,6 +478,7 @@ export class SideChatRegistry {
     if (trimmed.length === 0) {
       this.pendingBringBack = { sideChatId: sideChat.id, title: sideChat.title, text: waitingNote(sideChat.title, handoff.note) };
       ctx.ui.setStatus(BRING_BACK_STATUS_KEY, ctx.ui.theme.fg("accent", `Bring back waits: ${sideChat.title}`));
+      sideChat.recordBringBack("Brought back to the main thread. It goes with your next message there.");
       return { text: `Brought back "${sideChat.title}". It goes with your next message in the main thread.`, tone: "success" };
     }
 
@@ -490,6 +491,7 @@ export class SideChatRegistry {
     // `steer` starts a run when the main agent is idle, and joins the run before its next model call when it is not.
     // Pi reports a failed send as an extension error.
     this.pi.sendUserMessage(instructionMessage(trimmed, sideChat.title, handoff.note), { deliverAs: "steer" });
+    sideChat.recordBringBack(running ? "Sent to the running main thread with your instruction." : "Sent to the main thread with your instruction.");
     return {
       text: running
         ? `Sent to the running main thread with the handoff from "${sideChat.title}".`

@@ -50,6 +50,18 @@ test("a failed or stopped reply shows why", () => {
   assert.equal(items[0]?.kind === "error" ? items[0].text : undefined, "rate limited");
 });
 
+test("a bring back shows as one hint line", () => {
+  const items = transcriptFromEntries(
+    [user("Check"), assistant([text("Done.")]), customEntry("side-chat-brought-back", { text: "Brought back to the main thread." })],
+    false,
+  );
+  assert.deepEqual(
+    items.map((item) => item.kind),
+    ["user", "assistant", "note"],
+  );
+  assert.equal(items[2]?.kind === "note" ? items[2].text : undefined, "Brought back to the main thread.");
+});
+
 test("the title is the first line of the first question, cut short", () => {
   assert.equal(titleFromQuestion("  What is\nthis?"), "What is");
   assert.equal(titleFromQuestion(""), "Side chat");

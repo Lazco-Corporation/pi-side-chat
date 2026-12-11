@@ -1,4 +1,5 @@
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
+import { BRING_BACK_ENTRY_TYPE } from "./bringBack.ts";
 import { extractReviewBlockedReason } from "./reviewer.ts";
 import { describeToolCall } from "./toolCall.ts";
 
@@ -14,7 +15,8 @@ export type TranscriptItem =
   | { kind: "assistant"; key: string; text: string }
   | { kind: "tool"; key: string; toolName: string; summary: string; status: ToolStatus; error?: string }
   | { kind: "error"; key: string; text: string }
-  | { kind: "stopped"; key: string };
+  | { kind: "stopped"; key: string }
+  | { kind: "note"; key: string; text: string };
 
 function textOf(content: unknown): string {
   if (typeof content === "string") return content;
@@ -33,6 +35,11 @@ export function transcriptFromEntries(entries: readonly SessionEntry[], running:
   const items: TranscriptItem[] = [];
   const toolItems = new Map<string, Extract<TranscriptItem, { kind: "tool" }>>();
   for (const entry of entries) {
+    if (entry.type === "custom" && entry.customType === BRING_BACK_ENTRY_TYPE) {
+      const text = (entry.data as { text?: unknown } | undefined)?.text;
+      if (typeof text === "string" && text.length > 0) items.push({ kind: "note", key: entry.id, text });
+      continue;
+    }
     if (entry.type !== "message") continue;
     const message = entry.message as unknown as Record<string, unknown>;
     if (message.role === "user") {
