@@ -1,0 +1,19 @@
+AGENTS.md
+  s_953dbfd890edb6::t_ca5d8d2470f906 46-47,58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "248581cb4eb55c6fa82e1d0da01b96aea25cae6d",
+  "prompts": {},
+  "sessions": {
+    "s_953dbfd890edb6": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "01a262ef-3497-7448-8ffa-5dcd6aa6e665",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "OnCloud <onc125252@gmail.com>"
+    }
+  }
+}
