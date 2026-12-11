@@ -1,0 +1,19 @@
+CHANGELOG.md
+  s_953dbfd890edb6::t_fa2850b62cad73 6-18,86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fb3a2e3a6182d2edf0d6b1a24e8e5eaa265c9880",
+  "prompts": {},
+  "sessions": {
+    "s_953dbfd890edb6": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "01a262ef-3497-7448-8ffa-5dcd6aa6e665",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "OnCloud <onc125252@gmail.com>"
+    }
+  }
+}
