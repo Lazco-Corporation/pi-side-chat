@@ -282,3 +282,16 @@ Before the fix, the widget had a blank line on both sides, so two blank lines sp
 | --- | --- |
 | `Todos`-like widget, then a side chat, then the `Agents`-like widget | One blank line split `└─ ◐ todo row` from `○ Side chats (1)`, and one blank line split `└─ ◆ <title>` from `● Agents`. |
 | `Agents`-like widget, then a side chat | No blank line split `└─ ⋮ Agent (twin)` from `○ Side chats (1)`, because that widget ends without one. One blank line was above the editor. |
+
+## Toggle labels in the overlay footer
+
+Run on 2026-12-11 in `tmux` 170×30, 140×30, and 100×30 with `pi-bolt --no-extensions --no-session -e src/index.ts`, with one side chat that had a reply.
+
+| Scenario | Result |
+| --- | --- |
+| 170 columns | `esc close · ^b bring back · ^l model · ⇧tab toggle thinking · ^r toggle review effort · alt+r review model · ^x copy · ^d delete` |
+| 140 columns | `esc close · ^b bring back · ^l model · ⇧tab toggle thinking · ^r toggle review · ^x copy · ^d delete` |
+| 100 columns | `esc close · ^b bring back · ^l model`. The toggle hints were dropped as a whole, and none was cut in the middle. |
+| `^r`, then `⇧tab` | The title read `review:medium`, then `xhigh`. Both keys still worked. |
+
+The `^r` key saves the effort to `~/.pi/agent/side-chat.json`, so the run set it back to `low`.

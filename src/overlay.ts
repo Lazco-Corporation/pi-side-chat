@@ -577,15 +577,15 @@ export class SideChatOverlay implements Component, Focusable {
     const stop = this.sideChat.busy ? [hint("^c", "stop")] : [];
     const bringBackAction = this.editor.getText().trim().length > 0 ? "send to main" : "bring back";
     const bringBack = this.sideChat.busy || lastAssistantText(this.sideChat.transcript()) === undefined ? [] : [hint("^b", bringBackAction)];
-    const model = this.sideChat.busy ? [] : [hint("^l", "model"), hint("⇧tab", "thinking")];
-    const review = [hint("^r", "review effort"), hint("alt+r", "review model")];
+    const model = this.sideChat.busy ? [] : [hint("^l", "model"), hint("⇧tab", "toggle thinking")];
+    const review = [hint("^r", "toggle review effort"), hint("alt+r", "review model")];
     const copy = lastAssistantText(this.sideChat.transcript()) !== undefined ? [hint("^x", "copy")] : [];
     const remove = hint("^d", "delete");
 
     const candidates = [
       [close, ...stop, ...bringBack, ...model, ...review, ...copy, remove],
-      [close, ...stop, ...bringBack, ...model, hint("^r", "review"), ...copy, remove],
-      [close, ...stop, ...bringBack, ...model, hint("^r", "review")],
+      [close, ...stop, ...bringBack, ...model, hint("^r", "toggle review"), ...copy, remove],
+      [close, ...stop, ...bringBack, ...model, hint("^r", "toggle review")],
       [close, ...stop, ...bringBack, hint("^l", "model")],
       [close, ...stop, ...bringBack],
       [close, ...stop],
