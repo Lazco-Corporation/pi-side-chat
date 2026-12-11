@@ -16,6 +16,7 @@ import {
   wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
 import { addEmphasisMarkers, removeEmphasisMarkers } from "./emphasis.ts";
+import type { OverlayLayer } from "./overlayLayer.ts";
 import { highlightSelection, isEmptySelection, type Selection, type SelectionPoint, selectionText } from "./selection.ts";
 import type { SideChat } from "./sideChat.ts";
 import { lastAssistantText, type TranscriptItem } from "./transcript.ts";
@@ -50,7 +51,8 @@ export interface OverlayNotice {
 /** What the overlay asks the extension to do. */
 export interface SideChatOverlayActions {
   close: () => void;
-  delete: () => void;
+  /** Asks first when the side chat has messages. */
+  delete: () => Promise<void>;
   /**
    * Writes the handoff note and sends it with `instruction` at once, or lets it wait for the next
    * main message when `instruction` is empty. A success closes the overlay; otherwise it says why.
@@ -68,6 +70,7 @@ export interface SideChatOverlayOptions {
   tui: TUI;
   theme: Theme;
   keybindings: KeybindingsManager;
+  layer: OverlayLayer;
   sideChat: SideChat;
   actions: SideChatOverlayActions;
 }
@@ -78,6 +81,7 @@ export class SideChatOverlay implements Component, Focusable {
   private readonly tui: TUI;
   private readonly theme: Theme;
   private readonly keybindings: KeybindingsManager;
+  private readonly layer: OverlayLayer;
   private readonly sideChat: SideChat;
   private readonly actions: SideChatOverlayActions;
   private readonly editor: Editor;
@@ -108,6 +112,7 @@ export class SideChatOverlay implements Component, Focusable {
     this.tui = options.tui;
     this.theme = options.theme;
     this.keybindings = options.keybindings;
+    this.layer = options.layer;
     this.sideChat = options.sideChat;
     this.actions = options.actions;
     this.editor = new Editor(
@@ -131,6 +136,7 @@ export class SideChatOverlay implements Component, Focusable {
   set focused(value: boolean) {
     this.hasFocus = value;
     this.editor.focused = value;
+    this.layer.setFocused(this, value);
   }
 
   /** Shows a short message in the footer, for example why a shortcut did nothing. */
@@ -179,7 +185,7 @@ export class SideChatOverlay implements Component, Focusable {
 
     // Ctrl+D deletes the side chat when the editor is empty; otherwise forward-deletes in the editor.
     if (matchesKey(data, "ctrl+d") && this.editor.getText().length === 0) {
-      this.actions.delete();
+      void this.actions.delete();
       return;
     }
 
@@ -387,6 +393,7 @@ export class SideChatOverlay implements Component, Focusable {
   }
 
   render(width: number): string[] {
+    if (!this.layer.hasFocus) return [];
     const theme = this.theme;
     const border = (text: string) => theme.fg("border", text);
     const innerWidth = Math.max(1, width - 4);

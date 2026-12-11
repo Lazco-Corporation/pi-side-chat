@@ -27,9 +27,11 @@ import {
   staleFileReason,
 } from "./changes.ts";
 import type { ThinkingLevel } from "./child.ts";
+import { ConfirmDialog } from "./confirmDialog.ts";
 import { chooseForkPoint } from "./fork.ts";
 import { ModelPicker, type ModelPickerResult, modelKey, nextThinkingLevel } from "./modelPicker.ts";
 import { type OverlayNotice, SideChatOverlay } from "./overlay.ts";
+import { OverlayLayer } from "./overlayLayer.ts";
 import { DEFAULT_REVIEW_EFFORT, loadReviewConfig, type ReviewConfig, saveReviewConfig } from "./reviewConfig.ts";
 import {
   BUSY_SETTING_MESSAGE,
@@ -335,6 +337,7 @@ export class SideChatRegistry {
     this.refreshStatus();
     // A bring back ends after the model call, when the user may have closed this overlay already.
     let open = true;
+    const layer = new OverlayLayer();
     try {
       await ctx.ui.custom<void>(
         (tui, theme, keybindings, done) =>
@@ -342,10 +345,11 @@ export class SideChatRegistry {
             tui,
             theme,
             keybindings,
+            layer,
             sideChat,
             actions: {
               close: () => done(),
-              delete: () => void this.confirmDelete(sideChat, ctx, done),
+              delete: () => this.confirmDelete(sideChat, ctx, layer, done),
               bringBack: async (instruction) => {
                 const result = await this.bringBack(sideChat, ctx, instruction);
                 if (!open) {
@@ -358,9 +362,9 @@ export class SideChatRegistry {
                 }
                 return result;
               },
-              pickModel: () => this.pickModel(sideChat, ctx),
+              pickModel: () => this.pickModel(sideChat, ctx, layer),
               cycleReviewerEffort: () => this.cycleReviewerEffort(sideChat),
-              pickReviewerModel: () => this.pickReviewerModel(sideChat, ctx),
+              pickReviewerModel: () => this.pickReviewerModel(sideChat, ctx, layer),
             },
           }),
         { overlay: true, overlayOptions: { width: "80%", minWidth: 40, anchor: "center" } },
@@ -374,11 +378,18 @@ export class SideChatRegistry {
     else this.refreshStatus();
   }
 
-  private async confirmDelete(sideChat: SideChat, ctx: ExtensionContext, close: () => void): Promise<void> {
+  private async confirmDelete(sideChat: SideChat, ctx: ExtensionContext, layer: OverlayLayer, close: () => void): Promise<void> {
     if (sideChat.hasMessages) {
-      const confirmed = await ctx.ui.confirm(
-        "Delete this side chat?",
-        `"${sideChat.title}" and its conversation will be gone. Its changes to files stay.`,
+      const confirmed = await ctx.ui.custom<boolean>(
+        (_tui, theme, _keybindings, done) =>
+          new ConfirmDialog({
+            theme,
+            layer,
+            title: "Delete this side chat?",
+            message: `"${sideChat.title}" and its conversation will be gone. Its changes to files stay.`,
+            done,
+          }),
+        { overlay: true, overlayOptions: { width: "60%", minWidth: 40, anchor: "center" } },
       );
       if (!confirmed) return;
     }
@@ -386,11 +397,11 @@ export class SideChatRegistry {
     close();
   }
 
-  private async pickModel(sideChat: SideChat, ctx: ExtensionContext): Promise<OverlayNotice | undefined> {
+  private async pickModel(sideChat: SideChat, ctx: ExtensionContext, layer: OverlayLayer): Promise<OverlayNotice | undefined> {
     if (sideChat.busy) return { text: BUSY_SETTING_MESSAGE, tone: "warning" };
     const result = await ctx.ui.custom<ModelPickerResult>(
       (_tui, theme, keybindings, done) =>
-        new ModelPicker({ theme, keybindings, models: ctx.modelRegistry.getAvailable(), current: sideChat.model, done }),
+        new ModelPicker({ theme, keybindings, layer, models: ctx.modelRegistry.getAvailable(), current: sideChat.model, done }),
       { overlay: true, overlayOptions: { width: "60%", minWidth: 40, anchor: "center" } },
     );
     if (!result || result === "follow") return undefined;
@@ -409,13 +420,14 @@ export class SideChatRegistry {
     return this.savedNotice(`Reviewer effort: ${next}`, this.saveReviewSettings({ ...this.reviewConfig, effort: next }));
   }
 
-  private async pickReviewerModel(sideChat: SideChat, ctx: ExtensionContext): Promise<OverlayNotice | undefined> {
+  private async pickReviewerModel(sideChat: SideChat, ctx: ExtensionContext, layer: OverlayLayer): Promise<OverlayNotice | undefined> {
     const current = sideChat.reviewer.model;
     const result = await ctx.ui.custom<ModelPickerResult>(
       (_tui, theme, keybindings, done) =>
         new ModelPicker({
           theme,
           keybindings,
+          layer,
           models: ctx.modelRegistry.getAvailable(),
           current,
           title: "High-risk reviewer model",

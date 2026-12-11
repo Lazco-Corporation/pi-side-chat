@@ -13,6 +13,7 @@ import {
   visibleWidth,
 } from "@earendil-works/pi-tui";
 import type { ThinkingLevel } from "./child.ts";
+import type { OverlayLayer } from "./overlayLayer.ts";
 
 /**
  * The model list of a side chat (or its high-risk reviewer), and the thinking levels it steps through.
@@ -42,6 +43,7 @@ export type ModelPickerResult = Model<Api> | "follow" | undefined;
 export interface ModelPickerOptions {
   theme: Theme;
   keybindings: KeybindingsManager;
+  layer: OverlayLayer;
   models: readonly Model<Api>[];
   current: Model<Api> | undefined;
   title?: string;
@@ -57,6 +59,7 @@ export interface ModelPickerOptions {
 export class ModelPicker implements Component, Focusable {
   private readonly theme: Theme;
   private readonly keybindings: KeybindingsManager;
+  private readonly layer: OverlayLayer;
   private readonly models: readonly Model<Api>[];
   private readonly current: string | undefined;
   private readonly title: string;
@@ -70,6 +73,7 @@ export class ModelPicker implements Component, Focusable {
   constructor(options: ModelPickerOptions) {
     this.theme = options.theme;
     this.keybindings = options.keybindings;
+    this.layer = options.layer;
     this.models = options.models;
     this.current = options.current ? modelKey(options.current) : undefined;
     this.title = options.title ?? "Side chat model";
@@ -90,6 +94,7 @@ export class ModelPicker implements Component, Focusable {
   set focused(value: boolean) {
     this.hasFocus = value;
     this.input.focused = value;
+    this.layer.setFocused(this, value);
   }
 
   private buildList(filter: string): SelectList {
@@ -148,6 +153,7 @@ export class ModelPicker implements Component, Focusable {
   }
 
   render(width: number): string[] {
+    if (!this.layer.hasFocus) return [];
     const theme = this.theme;
     const border = (text: string) => theme.fg("border", text);
     const innerWidth = Math.max(1, width - 4);

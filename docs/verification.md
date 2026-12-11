@@ -240,3 +240,19 @@ Run on 2026-12-06 in `tmux` 140×40 with `pi-bolt --no-extensions --no-session -
 | --- | --- |
 | `Ctrl+S` opens the list | `1. … · idle` had `idle` in the muted color (`38;2;92;99;112`), and `2. … · running` had `running` in the accent color (`38;2;97;175;239`). The `·` was dim. The widget used the same colors. |
 | `↓` selects row 1 | The selected row was in the accent color up to the `·`, and `idle` kept the muted color. |
+
+## Dialogs over the side chat overlay
+
+Run on 2026-12-11 in a scratch git repo, in `tmux` 140×24 and 140×30 with `extended-keys on`.
+The first four rows used `pi-bolt --no-extensions --no-session -e src/index.ts -e <helper>`, and the last row used all installed extensions.
+The helper extension added a command that opens a main-session `ctx.ui.confirm()` after 6 seconds.
+
+Before the fix, the delete question went to pi's editor slot under the overlay, as in the user's report.
+A main-session dialog also went there, and the keys typed into the overlay answered it: `Enter` after a typed draft answered `Yes`.
+
+| Scenario | Result |
+| --- | --- |
+| `Ctrl+D` with messages | `Delete this side chat?` opened over the overlay, with the title, `Yes`, and `No`. `Esc` closed only the question, and typing went to the side chat editor again. `Enter` on `Yes` deleted the side chat and closed the overlay. |
+| Main dialog while the overlay is open, with a typed draft | The overlay drew nothing, and the main dialog showed in full. `No` answered it (`answered: false`). The overlay came back with the draft and the focus. |
+| Main dialog while the model picker is open | The picker and the overlay drew nothing. `Esc` on the dialog brought back the picker with the focus, and `Esc` then brought back the overlay. |
+| All installed extensions, with `/side:1` | A main dialog hid the overlay until it was answered, and `Ctrl+D` showed the question over the overlay. `Ctrl+S` opened the installed `npm:@lazco/pi-side-chat` copy instead, which does not have the fix. |
