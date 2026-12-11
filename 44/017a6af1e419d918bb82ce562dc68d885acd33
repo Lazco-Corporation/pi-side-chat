@@ -1,0 +1,32 @@
+test/status.test.ts
+  s_953dbfd890edb6::t_af24aa9a18b0b8 16,22-26,28-50
+  s_49211b2a8b3d23::t_d861ad5be6853e 27
+src/status.ts
+  s_953dbfd890edb6::t_24c5ffb115ac88 53-56,59-72
+docs/verification.md
+  s_953dbfd890edb6::t_ec7519be20d4d3 259-271
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "44017a6af1e419d918bb82ce562dc68d885acd33",
+  "prompts": {},
+  "sessions": {
+    "s_49211b2a8b3d23": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "01a2594f-ac7e-7090-a1c3-4409a8f56b0b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "OnCloud <onc125252@gmail.com>"
+    },
+    "s_953dbfd890edb6": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "01a262ef-3497-7448-8ffa-5dcd6aa6e665",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "OnCloud <onc125252@gmail.com>"
+    }
+  }
+}
