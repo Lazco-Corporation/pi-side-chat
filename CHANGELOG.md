@@ -3,6 +3,19 @@
 All releases of `@lazco/pi-side-chat` are in this file.
 The newest release is at the top.
 
+## [0.3.1] - 2026-12-11
+
+### Changed
+
+- The widget above the editor looks like the Todos and Agents widgets: a `●` heading in the accent color while a side chat runs, is reviewed, or has a new reply, and a dim `○` heading when all are idle.
+- The widget lists the side chats as a tree, and an idle side chat has no `idle` label. The `/side` list still shows every state.
+- The widget has a blank line above and below it, so it does not touch the widget above it or the editor.
+
+### Fixed
+
+- `Ctrl+D` asks "Delete this side chat?" over the overlay. Before, the question was under the overlay, where you could not see it.
+- When the main thread asks you something while a side chat is open, for example a tool approval from another extension, the side chat steps aside until you answer. Before, the question was under the overlay, and `Enter` in the side chat answered it without you seeing it.
+
 ## [0.3.0] - 2026-12-06
 
 ### Added
@@ -70,6 +83,7 @@ The newest release is at the top.
 - When a side chat changes files with `edit` or `write`, the main agent gets a note that names them.
 - The main agent's first `edit` or `write` of such a file is stopped until it reads the file again.
 
+[0.3.1]: https://github.com/Lazco-Corporation/pi-side-chat/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Lazco-Corporation/pi-side-chat/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/Lazco-Corporation/pi-side-chat/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/Lazco-Corporation/pi-side-chat/compare/v0.2.0...v0.2.1
