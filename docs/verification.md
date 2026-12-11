@@ -256,3 +256,16 @@ A main-session dialog also went there, and the keys typed into the overlay answe
 | Main dialog while the overlay is open, with a typed draft | The overlay drew nothing, and the main dialog showed in full. `No` answered it (`answered: false`). The overlay came back with the draft and the focus. |
 | Main dialog while the model picker is open | The picker and the overlay drew nothing. `Esc` on the dialog brought back the picker with the focus, and `Esc` then brought back the overlay. |
 | All installed extensions, with `/side:1` | A main dialog hid the overlay until it was answered, and `Ctrl+D` showed the question over the overlay. `Ctrl+S` opened the installed `npm:@lazco/pi-side-chat` copy instead, which does not have the fix. |
+
+## Widget in the style of the Todos and Agents widgets
+
+Run on 2026-12-11 in `tmux` 140×34 with `pi-bolt --no-extensions --no-session -e src/index.ts -e <helper>`.
+The helper added an `Agents`-like widget that ends without a blank line, as `@tintinweb/pi-subagents` does.
+`tmux capture-pane -e` kept the color codes.
+
+| Scenario | Result |
+| --- | --- |
+| One idle side chat, no other widget | `○ Side chats (1)` in dim, and `└─ ◆ <title>` with no `idle` label. Two blank lines were above the heading: pi's own spacer and the widget's first line. |
+| The helper widget, then an idle and a running side chat | One blank line split `└─ Agent (twin)` from `● Side chats (2)`. The heading was in the accent color (`38;2;97;175;239`), and the hint was dim (`38;2;130;137;151`). The rows were `├─ ◆ <title>` with a muted `◆`, and `└─ ◆ <title> · running` in the accent color. One blank line was above the editor. |
+| The running side chat ended while its overlay was closed | Its row read `· new reply` with a green `◆` (`38;2;152;195;121`), and the heading stayed lit. |
+| The new reply opened, then closed | The heading went back to `○` in dim, and both rows had no label. The `/side` list still showed `· idle` and `· new reply`. |

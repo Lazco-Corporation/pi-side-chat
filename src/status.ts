@@ -50,14 +50,26 @@ export function listOption(index: number, row: StatusRow, theme: Theme): string 
   return `${index + 1}. ${row.title} ${theme.fg("dim", "·")} ${theme.fg(row.label.tone, row.label.text)}`;
 }
 
+/**
+ * The widget follows the look of the Todos and Agents widgets: a heading that is lit while something
+ * needs the user, and a tree of rows. A muted state is the resting one, so its row shows no label.
+ */
 export function widgetLines(rows: readonly StatusRow[], theme: Theme, width: number): string[] {
   const shown = rows.slice(0, MAX_WIDGET_ROWS);
-  const lines = [theme.fg("muted", `Side chats (${rows.length}) · Ctrl+S or /side to open`)];
-  for (const row of shown) {
-    lines.push(`  ${theme.fg(row.label.tone, "◆")} ${row.title} ${theme.fg("dim", "·")} ${theme.fg(row.label.tone, row.label.text)}`);
-  }
-  if (rows.length > shown.length) lines.push(theme.fg("dim", `  +${rows.length - shown.length} more`));
-  return lines.map((line) => truncateToWidth(line, width, "…"));
+  const hiddenCount = rows.length - shown.length;
+  const active = rows.some((row) => row.label.tone !== "muted");
+  const headingTone = active ? "accent" : "dim";
+  const heading = `${theme.fg(headingTone, active ? "●" : "○")} ${theme.fg(headingTone, `Side chats (${rows.length})`)} ${theme.fg("dim", "· Ctrl+S or /side to open")}`;
+  const lines = [heading];
+  shown.forEach((row, index) => {
+    const isLast = index === shown.length - 1 && hiddenCount === 0;
+    const label = row.label.tone === "muted" ? "" : ` ${theme.fg("dim", "·")} ${theme.fg(row.label.tone, row.label.text)}`;
+    lines.push(`${theme.fg("dim", isLast ? "└─" : "├─")} ${theme.fg(row.label.tone, "◆")} ${row.title}${label}`);
+  });
+  if (hiddenCount > 0) lines.push(theme.fg("dim", `└─ +${hiddenCount} more`));
+  // pi puts no space between widgets, and some widgets end without a blank line, so this one has a
+  // blank line on both sides.
+  return ["", ...lines.map((line) => truncateToWidth(line, width, "…")), ""];
 }
 
 /** The widget draws with the theme of each render, so a theme change recolors it. */
