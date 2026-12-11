@@ -43,6 +43,8 @@ All source sits under `src/`.
 | `store.ts` | the side chat files: writing, loading, deleting, and removing orphans |
 | `transcript.ts` | the overlay transcript, built from the side chat's own entries |
 | `overlay.ts` | the overlay with the transcript, the always-on multi-line editor, the scroll, mouse selection, and the keys |
+| `overlayLayer.ts` | the overlay and the pickers and questions over it, as one layer that draws only while it has the focus |
+| `confirmDialog.ts` | a yes-or-no question over the overlay, because `ctx.ui.confirm()` draws under it |
 | `emphasis.ts` | copied from pi-recap: the fix that lets the overlay parse `**` bold and `*` italic next to CJK punctuation |
 | `selection.ts` | copied from pi-recap: the mouse text selection inside the overlay, for fullscreen mode |
 
@@ -53,7 +55,7 @@ Run it again after a change to `highRisk.ts` or `reviewer.ts`, and record the re
 
 ## Testing
 
-Unit tests cover the logic in every module except `overlay.ts`, `registry.ts`, `child.ts`, and `index.ts`, which need a running pi.
+Unit tests cover the logic in every module except `overlay.ts`, `confirmDialog.ts`, `registry.ts`, `child.ts`, and `index.ts`, which need a running pi.
 Every change to the behavior also needs an end-to-end run in Pi-Bolt inside tmux, recorded in `docs/verification.md`.
 Load the extension with `pi-bolt --no-extensions -e <path to src/index.ts>`, and once with all installed extensions.
 
