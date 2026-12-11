@@ -1,6 +1,6 @@
 {
   "name": "@lazco/pi-side-chat",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Pi extension: /side, /btw, and Ctrl+S open a side chat beside the main thread, with its own tools, model, and a reviewer for risky calls",
   "type": "module",
   "license": "AGPL-3.0-or-later",
