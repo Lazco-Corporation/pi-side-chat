@@ -1,0 +1,32 @@
+docs/verification.md
+  s_953dbfd890edb6::t_48e62115db09d3 243-258
+src/overlay.ts
+  s_953dbfd890edb6::t_6c6435f9f2f687 19,54-55,73,84,115,139,188,396
+src/confirmDialog.ts
+  s_953dbfd890edb6::t_90ad4a3dc54e07 1-84
+src/modelPicker.ts
+  s_953dbfd890edb6::t_6c6435f9f2f687 16,46,62,76,97,156
+src/overlayLayer.ts
+  s_953dbfd890edb6::t_616cb533f913b9 1-20
+src/registry.ts
+  s_953dbfd890edb6::t_138e6008a0d299 34,340,348,352,365,367,381,383-392,400,404,423,430
+  s_953dbfd890edb6::t_0c49ebdf905c98 30
+test/overlayLayer.test.ts
+  s_953dbfd890edb6::t_0c49ebdf905c98 1-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "74a6b41e06ad4f9df587a0fb66f0c1e029c9c0a8",
+  "prompts": {},
+  "sessions": {
+    "s_953dbfd890edb6": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "01a262ef-3497-7448-8ffa-5dcd6aa6e665",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "OnCloud <onc125252@gmail.com>"
+    }
+  }
+}
