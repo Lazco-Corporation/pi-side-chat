@@ -67,9 +67,9 @@ export function widgetLines(rows: readonly StatusRow[], theme: Theme, width: num
     lines.push(`${theme.fg("dim", isLast ? "└─" : "├─")} ${theme.fg(row.label.tone, "◆")} ${row.title}${label}`);
   });
   if (hiddenCount > 0) lines.push(theme.fg("dim", `└─ +${hiddenCount} more`));
-  // pi puts no space between widgets, and some widgets end without a blank line, so this one has a
-  // blank line on both sides.
-  return ["", ...lines.map((line) => truncateToWidth(line, width, "…")), ""];
+  // pi puts no space between widgets. The Todos widget ends with a blank line, so a blank line at the
+  // top too would put two blank lines under it.
+  return [...lines.map((line) => truncateToWidth(line, width, "…")), ""];
 }
 
 /** The widget draws with the theme of each render, so a theme change recolors it. */

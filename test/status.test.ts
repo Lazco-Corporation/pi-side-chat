@@ -13,19 +13,18 @@ test("each state has a label, and an unread idle side chat has a new reply", () 
   assert.equal(stateLabel("idle", true).text, "new reply");
 });
 
-test("the widget lists each side chat as a tree, folds the rest, and has a blank line on both sides", () => {
+test("the widget lists each side chat as a tree, folds the rest, and ends with a blank line", () => {
   const rows = Array.from({ length: MAX_WIDGET_ROWS + 2 }, (_, index) => ({
     title: `Chat ${index + 1}`,
     label: stateLabel(index === 0 ? "reviewing" : "idle", false),
   }));
   const lines = widgetLines(rows, plainTheme, 80);
-  assert.equal(lines[0], "");
-  assert.equal(lines[1], `● Side chats (${rows.length}) · Ctrl+S or /side to open`);
-  assert.equal(lines[2], "├─ ◆ Chat 1 · reviewing");
-  assert.equal(lines[3], "├─ ◆ Chat 2");
+  assert.equal(lines[0], `● Side chats (${rows.length}) · Ctrl+S or /side to open`);
+  assert.equal(lines[1], "├─ ◆ Chat 1 · reviewing");
+  assert.equal(lines[2], "├─ ◆ Chat 2");
   assert.equal(lines.at(-2), "└─ +2 more");
   assert.equal(lines.at(-1), "");
-  assert.equal(lines.length, MAX_WIDGET_ROWS + 4);
+  assert.equal(lines.length, MAX_WIDGET_ROWS + 3);
 });
 
 test("the last row closes the tree, and an idle widget has a dim heading", () => {
@@ -38,16 +37,16 @@ test("the last row closes the tree, and an idle widget has a dim heading", () =>
     taggingTheme,
     200,
   );
-  assert.equal(lines[1], "<dim>○</dim> <dim>Side chats (2)</dim> <dim>· Ctrl+S or /side to open</dim>");
-  assert.equal(lines[2], "<dim>├─</dim> <muted>◆</muted> A");
-  assert.equal(lines[3], "<dim>└─</dim> <muted>◆</muted> B");
+  assert.equal(lines[0], "<dim>○</dim> <dim>Side chats (2)</dim> <dim>· Ctrl+S or /side to open</dim>");
+  assert.equal(lines[1], "<dim>├─</dim> <muted>◆</muted> A");
+  assert.equal(lines[2], "<dim>└─</dim> <muted>◆</muted> B");
 });
 
 test("a new reply lights the heading and shows its label", () => {
   const taggingTheme = { fg: (color: string, text: string) => `<${color}>${text}</${color}>` } as unknown as Theme;
   const lines = widgetLines([{ title: "A", label: stateLabel("idle", true) }], taggingTheme, 200);
-  assert.equal(lines[1], "<accent>●</accent> <accent>Side chats (1)</accent> <dim>· Ctrl+S or /side to open</dim>");
-  assert.equal(lines[2], "<dim>└─</dim> <success>◆</success> A <dim>·</dim> <success>new reply</success>");
+  assert.equal(lines[0], "<accent>●</accent> <accent>Side chats (1)</accent> <dim>· Ctrl+S or /side to open</dim>");
+  assert.equal(lines[1], "<dim>└─</dim> <success>◆</success> A <dim>·</dim> <success>new reply</success>");
 });
 
 test("the widget key changes only when a title or a state changes", () => {

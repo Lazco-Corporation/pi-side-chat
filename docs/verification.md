@@ -269,3 +269,16 @@ The helper added an `Agents`-like widget that ends without a blank line, as `@ti
 | The helper widget, then an idle and a running side chat | One blank line split `└─ Agent (twin)` from `● Side chats (2)`. The heading was in the accent color (`38;2;97;175;239`), and the hint was dim (`38;2;130;137;151`). The rows were `├─ ◆ <title>` with a muted `◆`, and `└─ ◆ <title> · running` in the accent color. One blank line was above the editor. |
 | The running side chat ended while its overlay was closed | Its row read `· new reply` with a green `◆` (`38;2;152;195;121`), and the heading stayed lit. |
 | The new reply opened, then closed | The heading went back to `○` in dim, and both rows had no label. The `/side` list still showed `· idle` and `· new reply`. |
+
+## Widget with a blank line only at the end
+
+Run on 2026-12-11 in `tmux` 140×34 with `pi-bolt --no-extensions --no-session -e src/index.ts -e <helper>`.
+The helper added two component widgets with commands: a `Todos`-like widget that ends with a blank line, as `@juicesharp/rpiv-todo` does, and an `Agents`-like widget with no blank line, as `@tintinweb/pi-subagents` does.
+pi draws the widgets in the order that they were first set.
+
+Before the fix, the widget had a blank line on both sides, so two blank lines split it from a `Todos` widget above it.
+
+| Scenario | Result |
+| --- | --- |
+| `Todos`-like widget, then a side chat, then the `Agents`-like widget | One blank line split `└─ ◐ todo row` from `○ Side chats (1)`, and one blank line split `└─ ◆ <title>` from `● Agents`. |
+| `Agents`-like widget, then a side chat | No blank line split `└─ ⋮ Agent (twin)` from `○ Side chats (1)`, because that widget ends without one. One blank line was above the editor. |
