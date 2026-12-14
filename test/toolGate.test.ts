@@ -108,3 +108,13 @@ test("stopping the side chat aborts the review and blocks the call", async () =>
   assert.equal(reasonOf(await pending), "Review cancelled.");
   assert.equal(state.ended, 1);
 });
+
+test("an MCP tool call always goes to the reviewer", async () => {
+  const state = harness({ decide: async () => ({ allowed: false, reason: "Not asked for." }) });
+  const result = await gateToolCall("Web_search", { query: "pi" }, state.deps);
+  assert.equal(reasonOf(result), "Not asked for.");
+  assert.equal(state.requests[0]?.toolName, "Web_search");
+  assert.deepEqual(state.requests[0]?.risks.map((risk) => risk.ruleId), ["mcp-tool"]);
+  assert.equal(state.shown[0]?.summary, '{"query":"pi"}');
+  assert.deepEqual(state.shown[0]?.riskLabels, ["MCP tool call"]);
+});

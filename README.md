@@ -146,6 +146,7 @@ All other calls run at once, without a stop.
 | Leaves the machine | `git push`, `npm publish`, `gh pr merge`, `kubectl apply`, `curl -d`, `ssh`, `curl … \| bash` |
 | System | `sudo`, `dd`, `mkfs`, `launchctl`, `chown`, `chmod -R`, destructive SQL, paths such as `/etc/` and `~/.ssh` |
 | `edit` and `write` | A file outside the working directory, inside `.git/`, or with secrets, such as `.env` or `*.pem` |
+| MCP tools | Every call, also a search or a read. See [MCP tools](#mcp-tools). |
 
 The list reads each command in a line, also after `cd dir &&`, inside `( … )`, `bash -c '…'`, and `$( … )`, and behind `sudo`, `env`, `nohup`, or `npx`.
 The list is for a model that forgets its instructions, not for a model that tries to get around them.
@@ -163,6 +164,22 @@ Press `Alt+R` to choose another reviewer model, or **Same as side chat** to go b
 Both settings apply to all side chats, and they are saved in `~/.pi/agent/side-chat.json`.
 When the chosen reviewer model has no key or login, the side chat's own model reviews, and the overlay title shows `(fallback)`.
 See the [reviewer test runs](docs/verification.md#reviewer-benchmark) for how each effort did.
+
+## MCP tools
+
+A side chat can call the same MCP tools as the main session.
+It loads the MCP support that the main session uses: pi's built-in MCP, or an extension that replaces it, such as `pi-mcp-adapter`.
+
+Every MCP call goes to the reviewer first, because an MCP tool can read or change data outside the working directory.
+The reviewer allows a call that only reads or searches, when your request needs its result.
+It blocks a call that sends, changes, or deletes data, types or clicks in an app or a browser, or reads secrets, unless you asked for it.
+With pi's built-in MCP, a `codemode` script goes to the reviewer, and so does each MCP call in the script.
+
+The side chat starts its own MCP servers, apart from the servers of the main session.
+So a server that keeps state, such as a browser, does not share that state with the main session.
+With pi's built-in MCP, each side chat starts all enabled servers when its first message goes out.
+With `pi-mcp-adapter`, a server starts only when the side chat first calls it.
+The servers stop when you delete the side chat, or when the main session ends.
 
 ## Bring back
 
@@ -202,7 +219,9 @@ See [Side chat changes](docs/how-it-works.md#side-chat-changes) for the details.
 - **The reviewer adds time and cost.** Each high-risk call waits for one model call, which took about 1 to 3 seconds in the test runs.
 - **A small model can misread the main thread.** In tests of [pi-recap](https://github.com/Lazco-Corporation/pi-recap), small models sometimes reported a finished step as open. A side chat on a cheap model can describe the state of the main thread wrongly.
 - **A copy per side chat.** Each saved side chat holds its own copy of the main conversation up to its start point, as `/fork` does.
-- **No extension tools.** The side chat has no MCP tools, no web search, and no tools from other extensions.
+- **No tools from other extensions.** Besides its MCP tools, the side chat has no tools from extensions, for example no subagents and no todo list.
+- **No main session approvals for MCP calls.** The side chat does not load the main session's other extensions, so a permission extension there does not check the side chat's MCP calls. Only the reviewer checks them.
+- **No sign-in from a side chat.** The side chat has no screen of its own for a server's sign-in or approval prompt. Sign in to a server in the main session first.
 
 ## Contributing
 

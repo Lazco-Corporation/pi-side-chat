@@ -30,6 +30,7 @@ import type { ThinkingLevel } from "./child.ts";
 import { ConfirmDialog } from "./confirmDialog.ts";
 import { chooseForkPoint } from "./fork.ts";
 import { ModelPicker, type ModelPickerResult, modelKey, nextThinkingLevel } from "./modelPicker.ts";
+import { mcpSourceOf } from "./mcpSource.ts";
 import { type OverlayNotice, SideChatOverlay } from "./overlay.ts";
 import { OverlayLayer } from "./overlayLayer.ts";
 import { DEFAULT_REVIEW_EFFORT, loadReviewConfig, type ReviewConfig, saveReviewConfig } from "./reviewConfig.ts";
@@ -248,6 +249,8 @@ export class SideChatRegistry {
       branch: () => ctx.sessionManager.getBranch(),
       isIdle: () => ctx.isIdle(),
       systemPrompt: () => ctx.getSystemPrompt(),
+      mcpSource: () => mcpSourceOf(this.pi.getCommands()),
+      isProjectTrusted: () => ctx.isProjectTrusted(),
     };
   }
 

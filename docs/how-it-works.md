@@ -25,8 +25,20 @@ With this tool, the side chat can follow a long main run.
 
 The side chat uses the system prompt of the main session.
 It starts with the model and the thinking level of the main session.
-It loads no extensions, skills, or context files of its own.
-Its tools are `read`, `grep`, `find`, `ls`, `bash`, `edit`, `write`, and `main_thread_read`.
+It loads no skills or context files of its own.
+Its tools are `read`, `grep`, `find`, `ls`, `bash`, `edit`, `write`, and `main_thread_read`, plus the MCP tools of the main session.
+
+### MCP support
+
+Of the main session's extensions, the side chat loads only the one that owns MCP.
+Pi's rule decides which one that is: the extension that registers `/mcp`.
+
+- When that is pi's built-in MCP, the side chat loads the built-in MCP, `codemode`, and `tool_search` extensions.
+- When it is another extension, such as `pi-mcp-adapter`, the side chat loads the same extension file.
+- When no extension registers `/mcp`, the side chat has no MCP tools.
+
+The side chat uses the main session's project trust, so it reads the same project MCP servers.
+When the side chat is deleted or the main session ends, the side chat's MCP extension gets `session_shutdown` and stops its servers. It gets at most 3 seconds.
 
 ## Bring back
 

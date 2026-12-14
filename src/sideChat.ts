@@ -9,11 +9,12 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { BRING_BACK_ENTRY_TYPE, renderSideChatDelta } from "./bringBack.ts";
 import { CHANGE_TOOL_NAMES, resolveToolPath } from "./changes.ts";
-import { createChildSession, type ThinkingLevel } from "./child.ts";
+import { createChildSession, shutdownChildSession, type ThinkingLevel } from "./child.ts";
 import { buildSideChatContext } from "./context.ts";
 import { activitySince, type ForkPoint } from "./fork.ts";
 import { type HandoffRequest, type HandoffResult, writeHandoff } from "./handoff.ts";
 import { createMainThreadReadTool, type MainThreadSnapshot, renderMainThreadState } from "./mainThreadRead.ts";
+import type { McpSource } from "./mcpSource.ts";
 import { modelKey, nextThinkingLevel } from "./modelPicker.ts";
 import { DEFAULT_REVIEW_EFFORT, type ReviewConfig } from "./reviewConfig.ts";
 import { type ReviewDecision, type ReviewRequest, reviewHighRiskCall } from "./reviewer.ts";
@@ -46,6 +47,9 @@ export interface MainThread {
   branch(): SessionEntry[];
   isIdle(): boolean;
   systemPrompt(): string;
+  /** The main session's MCP support, which the side chat loads too. Undefined when MCP is off. */
+  mcpSource(): McpSource | undefined;
+  isProjectTrusted(): boolean;
 }
 
 export type SideChatState = "draft" | "starting" | "running" | "reviewing" | "idle";
@@ -358,7 +362,7 @@ export class SideChat {
     this.unsubscribe?.();
     const session = this.session;
     this.session = undefined;
-    if (session) void session.abort().finally(() => session.dispose());
+    if (session) void shutdownChildSession(session);
     this.listeners.clear();
   }
 
@@ -385,13 +389,15 @@ export class SideChat {
       model: this.draftModel,
       thinkingLevel: this.draftThinkingLevel,
       modelRegistry: this.main.modelRegistry,
+      mcp: this.main.mcpSource(),
+      projectTrusted: this.main.isProjectTrusted(),
       gate: this.gate,
       customTools: [
         createMainThreadReadTool(() => this.mainThreadSnapshot()),
       ],
     });
     if (this.disposed) {
-      session.dispose();
+      await shutdownChildSession(session);
       throw new Error("The side chat was closed.");
     }
     this.session = session;

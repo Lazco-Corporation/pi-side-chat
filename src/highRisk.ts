@@ -2,6 +2,7 @@ import { homedir } from "node:os";
 import { basename, isAbsolute, relative, resolve } from "node:path";
 import { CHANGE_TOOL_NAMES, resolveToolPath } from "./changes.ts";
 import { type SimpleCommand, simpleCommands } from "./shellCommand.ts";
+import { isSideChatTool } from "./toolCall.ts";
 
 /**
  * The high-risk list: the side chat calls that the reviewer model checks before they run.
@@ -10,6 +11,9 @@ import { type SimpleCommand, simpleCommands } from "./shellCommand.ts";
  * model is told to leave the main thread's work alone, and these rules catch the calls where it did
  * not: shared state such as git, dependencies, files that `bash` rewrites, and processes, plus
  * actions that leave the machine or cannot be undone. Every other call runs at once.
+ *
+ * Every MCP tool call is on the list. An MCP tool can read or change data outside the working
+ * directory, and its arguments have no common shape that a rule could read.
  *
  * `edit` and `write` inside the working directory are not on the list, because the stop on the main
  * agent's stale writes in `changes.ts` already covers a clash on one file. `bash` writes are not
@@ -416,8 +420,15 @@ function matchHighRiskCommand(command: string, cwd: string): HighRiskMatch[] {
   return matches;
 }
 
+export const MCP_TOOL_MATCH: HighRiskMatch = {
+  ruleId: "mcp-tool",
+  label: "MCP tool call",
+  reason: "Calls an MCP server tool, which can read or change data outside the working directory.",
+};
+
 /** The rules that a side chat tool call matches. No match means the call runs at once. */
 export function matchHighRisk(toolName: string, input: unknown, cwd: string): HighRiskMatch[] {
+  if (!isSideChatTool(toolName)) return [MCP_TOOL_MATCH];
   if (CHANGE_TOOL_NAMES.has(toolName)) {
     const path = resolveToolPath(cwd, input);
     return path === undefined ? [] : matchHighRiskFile(cwd, path);

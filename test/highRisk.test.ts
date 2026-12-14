@@ -141,3 +141,12 @@ test("external, irreversible, and system commands match", () => {
 test("a command that breaks several rules lists each rule once", () => {
   assert.deepEqual(ruleIds("git stash && git stash pop && rm -rf x"), ["git-working-tree", "delete-files"]);
 });
+
+test("every MCP tool call matches, whatever its arguments", () => {
+  for (const tool of ["Web_search", "mcp", "mcp__docs__search", "codemode", "tool_search"]) {
+    assert.deepEqual(
+      matchHighRisk(tool, { query: "pi" }, CWD).map((match) => match.ruleId),
+      ["mcp-tool"],
+    );
+  }
+});
