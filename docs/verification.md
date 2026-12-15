@@ -307,3 +307,13 @@ The side chat closes after a Bring back, so the hint shows when the side chat is
 | A second question in the same side chat, an instruction typed, then `Ctrl+B` | The main agent got the instruction and the handoff note, and answered both results. When the side chat was opened again, the line `Sent to the main thread with your instruction.` stood under the second reply, below the first hint. |
 
 Not tested: the hint after pi restarts with a saved side chat, and the variant for a running main thread.
+
+## No as the first choice in the delete question
+
+Run on 2026-12-14 in `tmux` 140×40 with `pi-bolt --no-extensions --no-session -e src/index.ts --provider oncloud_ai --model anthropic-sub/claude-haiku-5-5 --thinking low`, with one side chat that had a reply.
+
+| Scenario | Result |
+| --- | --- |
+| `Ctrl+D` | `Delete this side chat?` opened with `→ No` selected. |
+| `Enter` | The question closed, and the side chat and its reply stayed. |
+| `Ctrl+D`, `↑`, `Enter` | `→ Yes` was selected, and the side chat was deleted. |

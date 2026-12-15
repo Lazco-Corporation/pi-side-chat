@@ -40,6 +40,8 @@ export class ConfirmDialog implements Component, Focusable {
       2,
       getSelectListTheme(),
     );
+    // No is chosen first, so a stray Enter does not confirm a step such as a delete.
+    this.list.setSelectedIndex(1);
     this.list.onSelect = (item) => options.done(item.value === YES);
     this.list.onCancel = () => options.done(false);
   }
