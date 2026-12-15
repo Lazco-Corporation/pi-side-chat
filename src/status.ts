@@ -25,6 +25,8 @@ export function stateLabel(state: SideChatState, unread: boolean): StatusLabel {
       return { text: "starting", tone: "accent" };
     case "running":
       return { text: "running", tone: "accent" };
+    case "handoff":
+      return { text: "writing handoff", tone: "accent" };
     case "idle":
       return unread ? { text: "new reply", tone: "success" } : { text: "idle", tone: "muted" };
     case "draft":

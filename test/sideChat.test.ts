@@ -51,6 +51,7 @@ test("a draft side chat starts empty and defaults reviewer to its own model and 
   const sideChat = draftSideChat(() => true);
   assert.equal(sideChat.state, "draft");
   assert.equal(sideChat.hasMessages, false);
+  assert.deepEqual(sideChat.queuedMessages, []);
   assert.equal(sideChat.reviewer.model?.id, "start");
   assert.equal(sideChat.reviewer.effort, DEFAULT_REVIEW_EFFORT);
   assert.equal(sideChat.reviewer.custom, false);
@@ -150,10 +151,14 @@ test("the handoff note uses the side chat's model, shows while it is written, an
   });
   const first = sideChat.writeHandoff("Fix it.");
   assert.equal(sideChat.writingHandoff, true);
+  assert.equal(sideChat.state, "handoff");
+  assert.equal(await sideChat.send("One more question."), "handoff");
+  assert.equal(sideChat.busy, false);
   assert.deepEqual(await sideChat.writeHandoff(""), { ok: false, aborted: false, error: "The handoff note is being written." });
   finish({ ok: true, note: "- Findings: x" });
   assert.deepEqual(await first, { ok: true, note: "- Findings: x" });
   assert.equal(sideChat.writingHandoff, false);
+  assert.equal(sideChat.state, "draft");
   assert.equal(requests.length, 1);
   assert.equal(requests[0]?.model.id, "start");
   assert.equal(requests[0]?.instruction, "Fix it.");

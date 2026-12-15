@@ -82,10 +82,10 @@ The editor is always open, so you can type at once.
 
 | Key | Action |
 | --- | --- |
-| `Enter` | Send the message (queues after the current run if busy) |
+| `Enter` | Send the message. While the side chat runs, the message waits under `Queued, goes after this run:` and goes when the run ends. |
 | `Shift+Enter`, `Ctrl+J`, or `\` + `Enter` | Insert a new line |
 | `Esc` or `Ctrl+S` | Close the overlay (a running side chat continues in the background) |
-| `Ctrl+C` | Clear the input box; when the input box is empty, stop a running side chat |
+| `Ctrl+C` | Clear the input box; when the input box is empty, stop a running side chat. Queued messages then come back to the input box. |
 | `Ctrl+B` | Bring the side chat back to the main thread, with the text in the editor as the instruction. In this editor, `Ctrl+B` does not move the cursor left: use `←`. |
 | `Ctrl+C` while the handoff note is written | Stop the handoff note. Nothing goes to the main thread. |
 | `Ctrl+L` | Choose the model of the side chat |
@@ -111,6 +111,7 @@ While side chats exist, a widget above the editor lists each side chat with its 
 | --- | --- |
 | `running` | The side chat works on your message. |
 | `reviewing` | A high-risk tool call is being checked by the reviewer model. |
+| `writing handoff` | The side chat writes its handoff note for a Bring back. |
 | `new reply` | A run ended while its overlay was closed. |
 | `idle` | Nothing is new since you last looked. |
 
@@ -186,6 +187,9 @@ The servers stop when you delete the side chat, or when the main session ends.
 Press `Ctrl+B` to give the main thread what the side chat found.
 First, the side chat model writes a handoff note: the findings, the changes, and the open questions, in at most 300 words.
 The footer shows `Writing the handoff note…` for a few seconds, and `Ctrl+C` stops it.
+While the note is written, the widget shows `writing handoff`.
+A message that you send in the side chat or in the main thread waits in its input box, with a warning, because the note would miss it.
+Commands such as `/side` still work.
 The overlay then closes.
 
 What happens next depends on the editor of the side chat:

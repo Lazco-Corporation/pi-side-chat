@@ -5,6 +5,8 @@ import {
   type ExtensionAPI,
   type ExtensionContext,
   getAgentDir,
+  type InputEvent,
+  type InputEventResult,
   type ToolCallEvent,
   type ToolCallEventResult,
   type ToolResultEvent,
@@ -132,6 +134,23 @@ export class SideChatRegistry {
         details: { sideChatId: pending.sideChatId, title: pending.title },
       },
     };
+  }
+
+  /**
+   * Holds back a message that the user types in the main thread while a handoff note is written.
+   * The note goes with the next message or steers the run, so a message sent now would miss it.
+   * Extension commands such as `/side` run before this event, so they still work.
+   */
+  onMainInput(event: InputEvent, ctx: ExtensionContext): InputEventResult {
+    if (event.source !== "interactive") return { action: "continue" };
+    const writing = this.sideChats.find((sideChat) => sideChat.writingHandoff);
+    if (!writing) return { action: "continue" };
+    if (ctx.hasUI) {
+      // Pi cleared the editor before this event, so the text goes back for the user to send later.
+      ctx.ui.setEditorText(event.text);
+      ctx.ui.notify(`Side chat "${writing.title}" is writing its handoff note. Send your message when it is done.`, "warning");
+    }
+    return { action: "handled" };
   }
 
   /** Stops the main agent's first `edit` or `write` of a file that a side chat changed since the agent read it. */

@@ -177,7 +177,7 @@ export class SideChatOverlay implements Component, Focusable {
         this.editor.setText("");
         this.tui.requestRender();
       } else if (this.sideChat.busy) {
-        void this.sideChat.abort();
+        void this.stop();
         this.showNotice("Stopping the side chat…", "warning");
       }
       return;
@@ -349,11 +349,24 @@ export class SideChatOverlay implements Component, Focusable {
     if (this.noticeTimer !== undefined) clearTimeout(this.noticeTimer);
   }
 
+  /** Stops the run. Queued messages no longer go out, so they come back to the editor. */
+  private async stop(): Promise<void> {
+    const restored = await this.sideChat.abort();
+    if (restored.length === 0) return;
+    const draft = this.editor.getText();
+    this.editor.setText([...restored, ...(draft.length > 0 ? [draft] : [])].join("\n\n"));
+    this.showNotice("Stopped. The queued messages are back in the editor.", "warning");
+  }
+
   private async submit(value: string): Promise<void> {
     const result = await this.sideChat.send(value);
-    if (result === "busy") {
+    if (result === "busy" || result === "handoff") {
       this.editor.setText(value);
-      this.showNotice("The side chat is starting. Send again in a moment.", "warning");
+      const text =
+        result === "busy"
+          ? "The side chat is starting. Send again in a moment."
+          : "The handoff note is being written. Send again when it is done, or press Ctrl+C to stop it.";
+      this.showNotice(text, "warning");
       return;
     }
     if (result === "empty") return;
@@ -492,8 +505,22 @@ export class SideChatOverlay implements Component, Focusable {
         lines.push("", `${spinner} ${theme.fg("muted", label)}`);
       }
     }
+    const queued = this.sideChat.queuedMessages;
+    if (queued.length > 0) {
+      lines.push("", theme.fg("dim", "Queued, goes after this run:"));
+      for (const message of queued) lines.push(...this.renderQueued(message, innerWidth));
+    }
     if (this.sideChat.error) lines.push("", ...wrapTextWithAnsi(theme.fg("error", this.sideChat.error), innerWidth));
     return lines;
+  }
+
+  /** A queued message in the user's marker, but dim, because it has not gone out yet. */
+  private renderQueued(message: string, innerWidth: number): string[] {
+    const theme = this.theme;
+    return wrapTextWithAnsi(message, Math.max(1, innerWidth - USER_MARKER.length)).map((line, index) => {
+      const lead = index === 0 ? USER_MARKER : " ".repeat(USER_MARKER.length);
+      return theme.fg("muted", `${lead}${line}`);
+    });
   }
 
   private renderItem(item: TranscriptItem, innerWidth: number): string[] {

@@ -52,7 +52,7 @@ export interface MainThread {
   isProjectTrusted(): boolean;
 }
 
-export type SideChatState = "draft" | "starting" | "running" | "reviewing" | "idle";
+export type SideChatState = "draft" | "starting" | "running" | "reviewing" | "handoff" | "idle";
 
 /** Which model reviews: the chosen reviewer model, or the side chat's own model. */
 export interface ReviewerResolution {
@@ -105,7 +105,8 @@ export interface SideChatOptions {
   handoffCall?: (request: HandoffRequest) => Promise<HandoffResult>;
 }
 
-export type SendResult = "sent" | "queued" | "busy" | "empty";
+/** `handoff`: the handoff note is being written, so the message would be left out of it. */
+export type SendResult = "sent" | "queued" | "busy" | "handoff" | "empty";
 
 /** The first line of the first question, short enough for a title bar. */
 export function titleFromQuestion(question: string): string {
@@ -177,6 +178,7 @@ export class SideChat {
 
   get state(): SideChatState {
     if (this.activeReviews.length > 0) return "reviewing";
+    if (this.writingHandoff) return "handoff";
     if (this.runActive) return this.session ? "running" : "starting";
     return this.sessionManager ? "idle" : "draft";
   }
@@ -275,6 +277,7 @@ export class SideChat {
   async send(text: string): Promise<SendResult> {
     const message = text.trim();
     if (message.length === 0) return "empty";
+    if (this.writingHandoff) return "handoff";
     if (this.runActive) {
       if (!this.session?.isStreaming) return "busy";
       await this.session.prompt(message, { streamingBehavior: "followUp" });
@@ -348,10 +351,24 @@ export class SideChat {
     this.handoffAbort?.abort();
   }
 
-  /** Stops the run and cancels any in-flight high-risk review. */
-  async abort(): Promise<void> {
+  /**
+   * The messages that wait for the current run to end, oldest first. Pi keeps them out of the
+   * session until the run takes them.
+   */
+  get queuedMessages(): readonly string[] {
+    return this.session?.getFollowUpMessages() ?? [];
+  }
+
+  /**
+   * Stops the run and cancels any in-flight high-risk review. Returns the queued messages, which no
+   * longer go out, so that the caller can give them back to the user.
+   */
+  async abort(): Promise<string[]> {
     this.abortReviews();
-    await this.session?.abort();
+    const session = this.session;
+    if (!session) return [];
+    await session.abort();
+    return session.clearQueue().followUp;
   }
 
   dispose(): void {
@@ -415,6 +432,9 @@ export class SideChat {
         case "tool_execution_start":
         case "tool_execution_end":
           this.changed();
+          break;
+        case "queue_update":
+          this.notify();
           break;
         case "agent_settled":
           this.endRun();

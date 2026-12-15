@@ -370,3 +370,18 @@ The side chat and the reviewer used the same model.
 | All installed extensions, `pi-bolt --no-session -e src/index.ts`, with `/side:1` | "Use Web_fetch once to read https://example.com …" | The overlay showed `Reviewing high-risk Web_fetch (MCP tool call)…`, then `✓ Web_fetch …`, and the reply was `Example Domain`. |
 
 Not tested: a server that needs a sign-in, a session switch or `/reload` with a running side chat server, and a restored side chat from disk.
+
+## Queued messages and the handoff state
+
+Run on 2026-12-16 in `tmux` 140×40 with `pi-bolt --no-extensions --no-session -e src/index.ts --provider oncloud_ai --model anthropic-sub/claude-haiku-5-5 --thinking low`.
+
+| Scenario | Result |
+| --- | --- |
+| A message sent while `sleep 10` runs | Under `⠋ Working…`, the overlay showed `Queued, goes after this run:` and `› What is 2+2? …` in the muted color. After the run, the line left the queue, stood as a user message, and got the reply `4`. |
+| A message queued, then `Ctrl+C` with an empty input box | The run stopped, the queue section was gone, and the input box held `queued-one`. |
+| `Ctrl+B`, then a message sent in the side chat | The message stayed in the input box, and the footer said `The handoff note is being written. Send again when it is done, or press Ctrl+C to stop it.` |
+| `Esc` while the note is written | The widget row read `· writing handoff`, with a lit heading. |
+| A main message sent while the note is written | pi showed `Warning: Side chat "<title>" is writing its handoff note. Send your message when it is done.`, and the editor held `main-msg-2`. No main run started. |
+| The note done, then `Enter` on `main-msg-2` | The footer had shown `Bring back waits: <title>`, and the main message went out with the note. |
+
+Not tested: a main message with an image while the note is written. The image is not given back, only the text.

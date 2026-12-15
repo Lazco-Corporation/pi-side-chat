@@ -9,6 +9,7 @@ test("each state has a label, and an unread idle side chat has a new reply", () 
   assert.deepEqual(stateLabel("reviewing", false), { text: "reviewing", tone: "warning" });
   assert.equal(stateLabel("running", true).text, "running");
   assert.equal(stateLabel("starting", false).text, "starting");
+  assert.deepEqual(stateLabel("handoff", false), { text: "writing handoff", tone: "accent" });
   assert.equal(stateLabel("idle", false).text, "idle");
   assert.equal(stateLabel("idle", true).text, "new reply");
 });
