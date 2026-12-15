@@ -317,3 +317,14 @@ Run on 2026-12-14 in `tmux` 140×40 with `pi-bolt --no-extensions --no-session -
 | `Ctrl+D` | `Delete this side chat?` opened with `→ No` selected. |
 | `Enter` | The question closed, and the side chat and its reply stayed. |
 | `Ctrl+D`, `↑`, `Enter` | `→ Yes` was selected, and the side chat was deleted. |
+
+## Newest side chat first
+
+Run on 2026-12-15 in `tmux` 140×40 with `pi-bolt --no-extensions --no-session -e src/index.ts --provider oncloud_ai --model anthropic-sub/claude-haiku-5-5 --thinking low`, with three side chats started in the order `first`, `second`, `third`.
+
+| Scenario | Result |
+| --- | --- |
+| The widget | The rows read `third`, `second`, `first`, top to bottom. |
+| `Ctrl+S` | The list read `New side chat`, then `1. third`, `2. second`, `3. first`. |
+
+Not tested: more than 5 side chats, where the oldest fold into `+N more`, and saved side chats after a restart.

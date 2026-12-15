@@ -101,11 +101,11 @@ The editor is always open, so you can type at once.
 ## Several side chats
 
 Each `/side <question>` starts a new side chat, and the side chats run side by side.
-`Ctrl+S` or `/side` alone lists them, with **New side chat** at the top.
+`Ctrl+S` or `/side` alone lists them, newest first, with **New side chat** at the top.
 
 <img src="https://lazco-public-15298932ec.pub.t4.txg1.lazco.cloud/pi-side-chat/side-chat-list.png" width="720" alt="The /side list with New side chat at the top and two idle side chats below it.">
 
-While side chats exist, a widget above the editor lists each side chat with its state:
+While side chats exist, a widget above the editor lists each side chat with its state, newest first:
 
 | State | Meaning |
 | --- | --- |

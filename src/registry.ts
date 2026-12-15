@@ -178,7 +178,7 @@ export class SideChatRegistry {
 
   /** The side chat that the user picks, undefined for a new one. */
   private async chooseSideChat(ctx: ExtensionContext): Promise<SideChat | undefined | "cancelled"> {
-    const listed = this.sideChats.filter((sideChat) => sideChat.hasMessages);
+    const listed = this.listedSideChats();
     if (listed.length === 0) return undefined;
     const options = listed.map((sideChat, index) =>
       listOption(index, { title: sideChat.title, label: this.labelOf(sideChat) }, ctx.ui.theme),
@@ -318,13 +318,19 @@ export class SideChatRegistry {
     return stateLabel(sideChat.state, this.unread.has(sideChat.id));
   }
 
+  /**
+   * The side chats that the widget and the `/side` list show, newest first, so the one that the user
+   * started last is at the top and the oldest fold into `+N more`.
+   */
+  private listedSideChats(): SideChat[] {
+    return this.sideChats.filter((sideChat) => sideChat.hasMessages).reverse();
+  }
+
   /** Redraws the widget when what it shows changed. */
   private refreshStatus(): void {
     const ctx = this.mainContext;
     if (!ctx?.hasUI) return;
-    const rows: StatusRow[] = this.sideChats
-      .filter((sideChat) => sideChat.hasMessages)
-      .map((sideChat) => ({ title: sideChat.title, label: this.labelOf(sideChat) }));
+    const rows: StatusRow[] = this.listedSideChats().map((sideChat) => ({ title: sideChat.title, label: this.labelOf(sideChat) }));
     const key = statusKey(rows);
     if (key === this.shownStatus) return;
     this.shownStatus = key;
