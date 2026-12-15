@@ -3,6 +3,28 @@
 All releases of `@lazco/pi-side-chat` are in this file.
 The newest release is at the top.
 
+## [0.4.0] - 2026-12-15
+
+### Added
+
+- A side chat can call the same MCP tools as the main session.
+  It loads the MCP support of the main session: pi's built-in MCP, or an extension that replaces it, such as `pi-mcp-adapter`.
+- Every MCP call of a side chat goes to the reviewer first, also a search or a read.
+  The reviewer allows a read or a search that your question needs.
+  It blocks a call that sends, changes, or deletes data, types or clicks in an app or a browser, or reads secrets, unless you asked for it.
+- A side chat starts its own MCP servers, and they stop when you delete the side chat or when the main session ends.
+- After a Bring back, a hint line under the reply says where the side chat's result went.
+
+### Changed
+
+- The widget and the `/side` list show the newest side chat first.
+- `Ctrl+D` selects `No` first in the delete question, so a stray `Enter` does not delete a side chat.
+- The overlay footer says `toggle thinking` and `toggle review effort`, because the keys step through the levels.
+
+### Fixed
+
+- The widget has a blank line only below it, so it is not split from the widget above it by two blank lines.
+
 ## [0.3.1] - 2026-12-11
 
 ### Changed
@@ -83,6 +105,7 @@ The newest release is at the top.
 - When a side chat changes files with `edit` or `write`, the main agent gets a note that names them.
 - The main agent's first `edit` or `write` of such a file is stopped until it reads the file again.
 
+[0.4.0]: https://github.com/Lazco-Corporation/pi-side-chat/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/Lazco-Corporation/pi-side-chat/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Lazco-Corporation/pi-side-chat/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/Lazco-Corporation/pi-side-chat/compare/v0.2.1...v0.2.2
