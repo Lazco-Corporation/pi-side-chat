@@ -24,12 +24,13 @@ All source sits under `src/`.
 | `index.ts` | the `/side` and `/btw` commands, the `Ctrl+S` shortcut, and the main session events |
 | `registry.ts` | the side chats of the main session, the overlay that each command or shortcut opens, reviewer settings, and what the main agent learns from them |
 | `sideChat.ts` | one side chat: its agent session, its model settings, and its reviewer |
-| `child.ts` | builds the agent session of a side chat from the main session's system prompt |
+| `child.ts` | builds the agent session of a side chat from the main session's system prompt and MCP support, and shuts it down |
+| `mcpSource.ts` | which extension owns the main session's MCP support, so that a side chat loads the same one |
 | `fork.ts` | where a side chat forks off the main branch, and the main activity after that point |
 | `context.ts` | the framing and the activity digest that the side chat gets with its first question |
-| `toolCall.ts` | the file that a tool call names, and its one-line summary |
+| `toolCall.ts` | the side chat's own tools, the file that a tool call names, and its one-line summary |
 | `shellCommand.ts` | splits a `bash` command line into the simple commands that it runs |
-| `highRisk.ts` | the high-risk list: the calls that can clash with the main agent or cannot be undone |
+| `highRisk.ts` | the high-risk list: the calls that can clash with the main agent or cannot be undone, and every MCP call |
 | `toolGate.ts` | what a side chat does with each tool call: run it at once, or let the reviewer decide |
 | `reviewer.ts` | the reviewer model: its prompt, its call, and the parser that blocks on an unclear answer |
 | `reviewConfig.ts` | loading and saving the reviewer model and effort (`~/.pi/agent/side-chat.json`) |
@@ -49,7 +50,7 @@ All source sits under `src/`.
 | `selection.ts` | copied from pi-recap: the mouse text selection inside the overlay, for fullscreen mode |
 
 `docs/verification.md` records each end-to-end run in Pi-Bolt.
-`spike/l0.ts` is the extension that checked the pi APIs before the first layer. It does not ship.
+`spike/l0.ts` is the extension that checked the pi APIs before the first layer, and `spike/mcp.ts` checked MCP in a side chat. They do not ship.
 `bench/reviewer.ts` runs the reviewer against live models on fixed cases. It does not ship, and each run costs one model call for each case, model, and effort.
 Run it again after a change to `highRisk.ts` or `reviewer.ts`, and record the result in `docs/verification.md`.
 
