@@ -3,6 +3,19 @@
 All releases of `@lazco/pi-side-chat` are in this file.
 The newest release is at the top.
 
+## [0.5.0] - 2026-12-16
+
+### Added
+
+- A message that you send while the side chat runs shows under `Queued, goes after this run:` until the run takes it.
+- `Ctrl+C` stops the run and puts the queued messages back in the input box, so they are not lost.
+- While a side chat writes its handoff note, the widget shows `writing handoff`.
+
+### Changed
+
+- While a handoff note is written, a message that you send in the side chat or in the main thread stays in its input box, with a warning, because the note would miss it. Commands such as `/side` still work.
+  When the main message has an image, only its text comes back to the input box.
+
 ## [0.4.0] - 2026-12-15
 
 ### Added
@@ -105,6 +118,7 @@ The newest release is at the top.
 - When a side chat changes files with `edit` or `write`, the main agent gets a note that names them.
 - The main agent's first `edit` or `write` of such a file is stopped until it reads the file again.
 
+[0.5.0]: https://github.com/Lazco-Corporation/pi-side-chat/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Lazco-Corporation/pi-side-chat/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/Lazco-Corporation/pi-side-chat/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Lazco-Corporation/pi-side-chat/compare/v0.2.2...v0.3.0
