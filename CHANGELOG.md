@@ -3,6 +3,23 @@
 All releases of `@lazco/pi-side-chat` are in this file.
 The newest release is at the top.
 
+## [0.5.1] - 2026-12-22
+
+### Fixed
+
+- Bring back sends the full text of a large paste in the side chat input box.
+  Before, the main thread and the handoff note got only the marker, such as `[paste #1 +12 lines]`.
+- A side chat no longer keeps its own copy of the main conversation, in its file or in memory.
+  With a 29 MB main session, a new side chat took 6 to 16 MB of memory instead of about 200 MB.
+- A session starts faster with many saved side chats, because the cleanup reads only the first line of each side chat file.
+
+### Changed
+
+- Side chats never warm their prompt cache, whatever your `cacheWarming` setting says.
+  In real use, most side chats got no further question, so the warming cost more than it saved.
+- Side chat files that 0.5.0 or earlier saved keep their copy of the main conversation on disk.
+  The extension reads only the side chat's own part of them.
+
 ## [0.5.0] - 2026-12-16
 
 ### Added
@@ -118,6 +135,7 @@ The newest release is at the top.
 - When a side chat changes files with `edit` or `write`, the main agent gets a note that names them.
 - The main agent's first `edit` or `write` of such a file is stopped until it reads the file again.
 
+[0.5.1]: https://github.com/Lazco-Corporation/pi-side-chat/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/Lazco-Corporation/pi-side-chat/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Lazco-Corporation/pi-side-chat/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/Lazco-Corporation/pi-side-chat/compare/v0.3.0...v0.3.1
