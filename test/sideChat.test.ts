@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import type { Api, Model } from "@earendil-works/pi-ai";
-import type { ModelRegistry } from "@earendil-works/pi-coding-agent";
+import type { ModelRegistry, SessionEntry } from "@earendil-works/pi-coding-agent";
 import type { HandoffRequest, HandoffResult } from "../src/handoff.ts";
 import { DEFAULT_REVIEW_EFFORT } from "../src/reviewConfig.ts";
-import { SideChat } from "../src/sideChat.ts";
+import { type MainThread, SideChat } from "../src/sideChat.ts";
+import { readSideChatFile } from "../src/store.ts";
+import { assistant, text, user } from "./helpers.ts";
 
 function model(id: string, reasoning: boolean): Model<Api> {
   return { provider: "acme", id, reasoning } as unknown as Model<Api>;
@@ -18,6 +23,7 @@ function draftSideChat(authorized: (model: Model<Api>) => boolean): SideChat {
       sessionFile: undefined,
       modelRegistry: { hasConfiguredAuth: authorized } as unknown as ModelRegistry,
       branch: () => [],
+      branchTo: () => [],
       isIdle: () => true,
       mcpSource: () => undefined,
       isProjectTrusted: () => true,
@@ -66,6 +72,7 @@ test("the reviewer clamps its effort, and says when the chosen model stands down
       sessionFile: undefined,
       modelRegistry: { hasConfiguredAuth: () => true } as unknown as ModelRegistry,
       branch: () => [],
+      branchTo: () => [],
       isIdle: () => true,
       mcpSource: () => undefined,
       isProjectTrusted: () => true,
@@ -94,6 +101,7 @@ test("a side chat that failed to start tries again with the next message", async
       sessionFile: undefined,
       modelRegistry: { hasConfiguredAuth: () => true } as unknown as ModelRegistry,
       branch: () => [],
+      branchTo: () => [],
       isIdle: () => true,
       mcpSource: () => undefined,
       isProjectTrusted: () => true,
@@ -134,6 +142,7 @@ test("the handoff note uses the side chat's model, shows while it is written, an
       sessionFile: undefined,
       modelRegistry: { hasConfiguredAuth: () => true } as unknown as ModelRegistry,
       branch: () => [],
+      branchTo: () => [],
       isIdle: () => true,
       mcpSource: () => undefined,
       isProjectTrusted: () => true,
@@ -169,4 +178,111 @@ test("the handoff note uses the side chat's model, shows while it is written, an
   assert.equal(requests[1]?.signal?.aborted, true);
   finish({ ok: false, aborted: true, error: "Cancelled." });
   assert.equal((await stopped).ok, false);
+});
+
+/** A main thread whose system prompt fails, so a run stops right after the side chat session is built. */
+function failingMain(inherited: SessionEntry[], branchTo: (leafId: string) => SessionEntry[]): MainThread {
+  return {
+    cwd: "/work",
+    sessionFile: "/work/main.jsonl",
+    modelRegistry: { hasConfiguredAuth: () => true } as unknown as ModelRegistry,
+    branch: () => inherited,
+    branchTo,
+    isIdle: () => true,
+    mcpSource: () => undefined,
+    isProjectTrusted: () => true,
+    systemPrompt: () => {
+      throw new Error("stop here");
+    },
+  };
+}
+
+async function sendAndSettle(sideChat: SideChat, message: string): Promise<void> {
+  const settled = new Promise<void>((resolve) => {
+    const stop = sideChat.onChange(() => {
+      if (!sideChat.busy) {
+        stop();
+        resolve();
+      }
+    });
+  });
+  assert.equal(await sideChat.send(message), "sent");
+  await settled;
+}
+
+test("a saved side chat writes no inherited entry, and a restored one reads the main entries up to its fork point", async () => {
+  const storeDir = join(mkdtempSync(join(tmpdir(), "side-chat-")), "main-id");
+  const first = user("main question");
+  const second = assistant([text("main answer")]);
+  (second as { parentId: string | null }).parentId = first.id;
+  const inherited = [first, second];
+  const hooks = { fileChanged: () => {}, runChangedFiles: () => {} };
+
+  const sideChat = new SideChat({
+    fork: { leafId: second.id, inherited },
+    storeDir,
+    main: failingMain(inherited, () => []),
+    model: model("start", true),
+    thinkingLevel: "high",
+    hooks,
+  });
+  await sendAndSettle(sideChat, "side question");
+  assert.equal(sideChat.error, "stop here");
+  assert.ok(sideChat.path);
+  const fileText = readFileSync(sideChat.path, "utf8");
+  assert.equal(fileText.includes("main answer"), false);
+
+  const stored = readSideChatFile(sideChat.path);
+  assert.ok(stored);
+  const asked: string[] = [];
+  const restored = new SideChat({
+    fork: { leafId: stored.marker.forkLeafId, inherited: [] },
+    stored,
+    main: failingMain(inherited, (leafId) => {
+      asked.push(leafId);
+      return inherited;
+    }),
+    model: model("start", true),
+    thinkingLevel: "high",
+    hooks,
+  });
+  assert.equal(restored.state, "idle");
+  assert.equal(restored.title, "side question");
+  restored.recordBringBack("Brought back.");
+  assert.deepEqual(
+    restored.ownEntries().map((entry) => entry.type),
+    ["session_info", "model_change", "thinking_level_change", "custom"],
+  );
+  await sendAndSettle(restored, "second question");
+  assert.deepEqual(asked, [second.id]);
+  assert.equal(readFileSync(sideChat.path, "utf8").includes("main answer"), false);
+  assert.equal(readFileSync(sideChat.path, "utf8").includes("Brought back."), true);
+});
+
+test("a restored side chat whose fork point is gone from the main session says so", async () => {
+  const storeDir = join(mkdtempSync(join(tmpdir(), "side-chat-")), "main-id");
+  const first = user("main question");
+  const hooks = { fileChanged: () => {}, runChangedFiles: () => {} };
+  const sideChat = new SideChat({
+    fork: { leafId: first.id, inherited: [first] },
+    storeDir,
+    main: failingMain([first], () => []),
+    model: model("start", true),
+    thinkingLevel: "high",
+    hooks,
+  });
+  await sendAndSettle(sideChat, "side question");
+  assert.ok(sideChat.path);
+  const stored = readSideChatFile(sideChat.path);
+  assert.ok(stored);
+  const restored = new SideChat({
+    fork: { leafId: stored.marker.forkLeafId, inherited: [] },
+    stored,
+    main: failingMain([], () => []),
+    model: model("start", true),
+    thinkingLevel: "high",
+    hooks,
+  });
+  await sendAndSettle(restored, "second question");
+  assert.equal(restored.error, "The main session no longer holds the point where this side chat started.");
 });

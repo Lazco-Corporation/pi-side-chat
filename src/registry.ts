@@ -266,6 +266,7 @@ export class SideChatRegistry {
       sessionFile: ctx.sessionManager.getSessionFile(),
       modelRegistry: ctx.modelRegistry,
       branch: () => ctx.sessionManager.getBranch(),
+      branchTo: (leafId) => (ctx.sessionManager.getEntry(leafId) ? ctx.sessionManager.getBranch(leafId) : []),
       isIdle: () => ctx.isIdle(),
       systemPrompt: () => ctx.getSystemPrompt(),
       mcpSource: () => mcpSourceOf(this.pi.getCommands()),
@@ -287,14 +288,13 @@ export class SideChatRegistry {
 
   /** A saved side chat, with the model and thinking level of its last run. */
   private restoreSideChat(stored: StoredSideChat, ctx: ExtensionContext): SideChat {
-    const context = stored.sessionManager.buildSessionContext();
-    const model = context.model ? ctx.modelRegistry.find(context.model.provider, context.model.modelId) : undefined;
+    const model = stored.model ? ctx.modelRegistry.find(stored.model.provider, stored.model.modelId) : undefined;
     return new SideChat({
       fork: { leafId: stored.marker.forkLeafId, inherited: [] },
       stored,
       main: this.mainThread(ctx),
       model: model ?? ctx.model,
-      thinkingLevel: context.thinkingLevel as ThinkingLevel,
+      thinkingLevel: (stored.thinkingLevel ?? this.pi.getThinkingLevel()) as ThinkingLevel,
       hooks: this.hooks,
       review: this.reviewSettings,
     });

@@ -398,3 +398,42 @@ The last pasted line was `Reply with only the code word: PINEAPPLE-42`.
 | After the fix | `[paste #1 +13 lines]` | The user message held the 12 pasted lines, and the reply was `PINEAPPLE-42`. |
 
 Not tested: a draft with a paste marker in the input box when `Ctrl+C` stops a run. `Ctrl+C` stops a run only when the input box is empty, so a draft is there only if the user types while the stop waits.
+
+## Side chat files without the main conversation
+
+Run on 2026-12-22 in `tmux` 160×50 with Pi-Bolt 1.6.0 (Pi 1.10.0) and `--provider oncloud_ai --model anthropic-sub/claude-haiku-5-5 --thinking low`.
+
+### Memory with a large main session
+
+The main session was a copy of a real 29 MB session with two side chats (31 MB and 13 MB, saved by 0.5.0).
+Each run used `--agent-dir` with a scratch agent folder and `--no-extensions -e <extension>`.
+The numbers are the resident memory of the pi-bolt process.
+
+| Build and side chat files | At start | After a new side chat answered | After a restored side chat answered | Side chat folder after the run |
+| --- | --- | --- | --- | --- |
+| No side chat extension | 217 MB | | | |
+| 0.5.0, files from 0.5.0 | 471 MB | 668 MB | 680 MB | 74 MB |
+| This change, files from 0.5.0 | 455 MB | 461 MB | 470 MB | 43 MB |
+| This change, the same files without the copy of the main conversation | 207 MB | 223 MB | 246 MB | 2.5 MB |
+
+A new side chat took 197 MB with 0.5.0, and 6 to 16 MB with this change.
+With files from 0.5.0, the start stays high, because the extension still parses the copy once.
+
+### Start-up file reads
+
+| Step | Before | After |
+| --- | --- | --- |
+| Orphan check over the 112 real side chat files (872 MB) | 0.9 to 1.1 s, every file read whole | 20 ms, the header line only |
+
+### The inherited part after a restart
+
+The main thread got `Remember two code words: PINEAPPLE-42 and MANGO-77. Reply with only OK.`
+A side chat got `Reply with only the word OK.`, and no side chat file held `MANGO` after that.
+After `/quit` and `pi-bolt -c`, the restored side chat got `What is the second code word that the main thread was told? Reply with the word, then DONE.`
+
+| Setup | Result |
+| --- | --- |
+| `pi-bolt --no-extensions -e src/index.ts` | The restored side chat replied `MANGO-77` and `DONE`. Its file held the header, the marker, the session name, the model, the thinking level, and the side chat's own messages, and no main message. |
+| All installed extensions, `pi-bolt -e src/index.ts`, with `/side:1` | The same replies. The file was 42 KB, mode `600`. |
+
+Not tested: a restored side chat whose fork point is gone from the main session. The unit tests cover its error.

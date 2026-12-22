@@ -222,7 +222,6 @@ See [Side chat changes](docs/how-it-works.md#side-chat-changes) for the details.
 - **`bash` changes are not tracked.** When the reviewer allows `npm install`, `sed -i`, or `git checkout`, the main agent gets no note and no stop for the files that change.
 - **The reviewer adds time and cost.** Each high-risk call waits for one model call, which took about 1 to 3 seconds in the test runs.
 - **A small model can misread the main thread.** In tests of [pi-recap](https://github.com/Lazco-Corporation/pi-recap), small models sometimes reported a finished step as open. A side chat on a cheap model can describe the state of the main thread wrongly.
-- **A copy per side chat.** Each saved side chat holds its own copy of the main conversation up to its start point, as `/fork` does.
 - **No tools from other extensions.** Besides its MCP tools, the side chat has no tools from extensions, for example no subagents and no todo list.
 - **No main session approvals for MCP calls.** The side chat does not load the main session's other extensions, so a permission extension there does not check the side chat's MCP calls. Only the reviewer checks them.
 - **No sign-in from a side chat.** The side chat has no screen of its own for a server's sign-in or approval prompt. Sign in to a server in the main session first.

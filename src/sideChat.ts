@@ -5,7 +5,7 @@ import {
   type ExtensionFactory,
   type ModelRegistry,
   type SessionEntry,
-  SessionManager,
+  type SessionManager,
 } from "@earendil-works/pi-coding-agent";
 import { BRING_BACK_ENTRY_TYPE, renderSideChatDelta } from "./bringBack.ts";
 import { CHANGE_TOOL_NAMES, resolveToolPath } from "./changes.ts";
@@ -18,7 +18,15 @@ import type { McpSource } from "./mcpSource.ts";
 import { modelKey, nextThinkingLevel } from "./modelPicker.ts";
 import { DEFAULT_REVIEW_EFFORT, type ReviewConfig } from "./reviewConfig.ts";
 import { type ReviewDecision, type ReviewRequest, reviewHighRiskCall } from "./reviewer.ts";
-import { SIDE_CHAT_ENTRY_TYPE, type SideChatMarker, storeSession } from "./store.ts";
+import {
+  addInheritedEntries,
+  isMarkerEntry,
+  openStoredSideChat,
+  seedSideChatSession,
+  type SideChatIdentity,
+  sideChatPath,
+  type StoredSideChat,
+} from "./store.ts";
 import { type ActiveReview, gateToolCall, type ReviewerChoice, type ToolGateDeps } from "./toolGate.ts";
 import { streamingText, type TranscriptItem, transcriptFromEntries } from "./transcript.ts";
 
@@ -45,6 +53,8 @@ export interface MainThread {
   readonly sessionFile: string | undefined;
   readonly modelRegistry: ModelRegistry;
   branch(): SessionEntry[];
+  /** The main entries from the root to `leafId`, shared with the main session. Empty when it holds no such entry. */
+  branchTo(leafId: string): SessionEntry[];
   isIdle(): boolean;
   systemPrompt(): string;
   /** The main session's MCP support, which the side chat loads too. Undefined when MCP is off. */
@@ -82,16 +92,10 @@ export interface SideChatHooks {
   runChangedFiles(sideChat: SideChat, absolutePaths: string[]): void;
 }
 
-/** A side chat read back from its file. */
-export interface StoredSideChatSource {
-  marker: SideChatMarker;
-  sessionManager: SessionManager;
-}
-
 export interface SideChatOptions {
   fork: ForkPoint;
   /** Set for a side chat read back from disk; `fork` then holds no inherited entries. */
-  stored?: StoredSideChatSource;
+  stored?: StoredSideChat;
   /** Where to save the side chat when its first message goes out. Undefined keeps it in memory. */
   storeDir?: string;
   main: MainThread;
@@ -137,6 +141,13 @@ export class SideChat {
   /** Files that the current run changed, in the order of their first change. */
   private readonly runChanges = new Set<string>();
   private readonly storeDir: string | undefined;
+  /** The side chat file. Undefined while the side chat is in memory only. */
+  private filePath: string | undefined;
+  /**
+   * True while the session holds only the side chat's own entries, as read from its file. The
+   * inherited main entries join them when the agent session starts.
+   */
+  private lacksInherited = false;
   private draftModel: Model<Api> | undefined;
   private draftThinkingLevel: ThinkingLevel | undefined;
   private sessionManager: SessionManager | undefined;
@@ -156,12 +167,14 @@ export class SideChat {
     this.id = options.stored?.marker.id ?? randomUUID();
     this.fork = options.fork;
     this.storeDir = options.storeDir;
+    this.main = options.main;
     if (options.stored) {
       this.title = options.stored.marker.title;
-      this.sessionManager = options.stored.sessionManager;
+      this.filePath = options.stored.path;
+      this.sessionManager = openStoredSideChat(this.identity(), options.stored);
+      this.lacksInherited = true;
       this.contextDelivered = true;
     }
-    this.main = options.main;
     this.hooks = options.hooks;
     this.review = options.review ?? DEFAULT_REVIEW_PROVIDER;
     this.reviewCall = options.reviewCall ?? reviewHighRiskCall;
@@ -226,15 +239,20 @@ export class SideChat {
 
   /** The file of a saved side chat. Undefined while it is in memory only. */
   get path(): string | undefined {
-    return this.sessionManager?.getSessionFile();
+    return this.filePath;
   }
 
-  /** The entries after the marker that ends the inherited part. */
+  /** The entries after the marker that ends the inherited part, found from the leaf back. */
   ownEntries(): SessionEntry[] {
-    if (!this.sessionManager) return [];
-    const branch = this.sessionManager.getBranch();
-    const markerIndex = branch.findIndex((entry) => entry.type === "custom" && entry.customType === SIDE_CHAT_ENTRY_TYPE);
-    return branch.slice(markerIndex + 1);
+    const manager = this.sessionManager;
+    if (!manager) return [];
+    const entries: SessionEntry[] = [];
+    let entry = manager.getLeafEntry();
+    while (entry && !isMarkerEntry(entry)) {
+      entries.push(entry);
+      entry = entry.parentId === null ? undefined : manager.getEntry(entry.parentId);
+    }
+    return entries.reverse();
   }
 
   /**
@@ -397,7 +415,7 @@ export class SideChat {
   }
 
   private async startSession(): Promise<AgentSession> {
-    const sessionManager = this.sessionManager ?? this.seedSessionManager();
+    const sessionManager = this.sessionManager ? this.withInherited(this.sessionManager) : this.seedSessionManager();
     this.sessionManager = sessionManager;
     const session = await createChildSession({
       cwd: this.main.cwd,
@@ -444,18 +462,35 @@ export class SideChat {
     return session;
   }
 
-  /** The inherited entries and the marker, saved to a file when the side chat has a place on disk. */
+  private identity(): SideChatIdentity {
+    return { cwd: this.main.cwd, id: this.id, parentSession: this.main.sessionFile };
+  }
+
   private seedSessionManager(): SessionManager {
-    const seed = SessionManager.inMemory(
-      this.main.cwd,
-      { id: this.id, ...(this.main.sessionFile ? { parentSession: this.main.sessionFile } : {}) },
-      structuredClone(this.fork.inherited),
-    );
-    const marker: SideChatMarker = { id: this.id, title: this.title, forkLeafId: this.fork.leafId };
-    seed.appendCustomEntry(SIDE_CHAT_ENTRY_TYPE, marker);
-    // The session name makes the file readable in pi's own session tools, instead of the main session's name.
-    seed.appendSessionInfo(this.title);
-    return this.storeDir ? storeSession(seed, this.storeDir) : seed;
+    const path = this.storeDir ? sideChatPath(this.storeDir, this.id) : undefined;
+    const manager = seedSideChatSession({
+      ...this.identity(),
+      inherited: this.fork.inherited,
+      marker: { id: this.id, title: this.title, forkLeafId: this.fork.leafId },
+      model: this.draftModel,
+      thinkingLevel: this.draftThinkingLevel,
+      path,
+    });
+    this.filePath = path;
+    return manager;
+  }
+
+  /** A restored side chat gets the main entries up to its fork point when its agent session starts. */
+  private withInherited(manager: SessionManager): SessionManager {
+    if (!this.lacksInherited) return manager;
+    const leafId = this.fork.leafId;
+    const inherited = leafId === null ? [] : this.main.branchTo(leafId);
+    if (leafId !== null && inherited.length === 0) {
+      throw new Error("The main session no longer holds the point where this side chat started.");
+    }
+    const full = addInheritedEntries(this.identity(), inherited, manager, this.filePath);
+    this.lacksInherited = false;
+    return full;
   }
 
   private endRun(): void {

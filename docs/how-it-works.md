@@ -107,7 +107,9 @@ When the main session is saved, each side chat is saved as a pi session file of 
 ```
 
 - **When the file is written.** The extension writes the file when the first message goes out. A side chat that never got a message leaves no file.
-- **What the file holds.** The file starts with a copy of what the side chat got from the main thread, so the side chat opens without the main session file. Its header names the main session file.
+- **What the file holds.** The header names the main session file. After it come the marker and the side chat's own entries, with the model and thinking level that the side chat started with. The file holds no copy of the main conversation.
+- **The inherited part.** The marker's parent is the main entry where the side chat started. In memory, the side chat shares the main session's entries up to that point and does not copy them. A side chat that comes back from its file gets them from the main session when its first new message goes out. Until then, it holds only its own entries.
+- **Files from 0.5 and earlier.** They also hold a copy of the main conversation before the marker. The extension reads only the part from the marker on.
 - **Coming back.** When the main session starts again, for example after `/resume` or `pi -c`, its side chats show in the `/side` list again, with their model and thinking level. A run that was in progress when pi stopped does not continue by itself.
 - **Deleting.** In the overlay, `Ctrl+D` (when the input box is empty) and then Yes delete the file. The folder goes too when the file was the last one.
 - **Cleanup.** At each session start, the extension deletes side chat files whose main session file is gone, and the folders that become empty. Pi writes a new main session file only after the first reply, so only files older than one hour are deleted.
