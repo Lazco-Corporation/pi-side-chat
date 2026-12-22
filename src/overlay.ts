@@ -221,7 +221,8 @@ export class SideChatOverlay implements Component, Focusable {
 
     // Bring back & copy newest reply.
     if (matchesKey(data, "ctrl+b")) {
-      void this.actions.bringBack(this.editor.getText()).then((notice) => {
+      // The editor shows a large paste as a marker, so the main thread needs the expanded text.
+      void this.actions.bringBack(this.editor.getExpandedText()).then((notice) => {
         if (notice) this.showNotice(notice.text, notice.tone);
       });
       return;
@@ -353,7 +354,8 @@ export class SideChatOverlay implements Component, Focusable {
   private async stop(): Promise<void> {
     const restored = await this.sideChat.abort();
     if (restored.length === 0) return;
-    const draft = this.editor.getText();
+    // `setText` drops the stored pastes, so their markers must be expanded first.
+    const draft = this.editor.getExpandedText();
     this.editor.setText([...restored, ...(draft.length > 0 ? [draft] : [])].join("\n\n"));
     this.showNotice("Stopped. The queued messages are back in the editor.", "warning");
   }

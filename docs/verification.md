@@ -385,3 +385,16 @@ Run on 2026-12-16 in `tmux` 140×40 with `pi-bolt --no-extensions --no-session -
 | The note done, then `Enter` on `main-msg-2` | The footer had shown `Bring back waits: <title>`, and the main message went out with the note. |
 
 Not tested: a main message with an image while the note is written. The image is not given back, only the text.
+
+## Large paste in the instruction of Bring back
+
+Run on 2026-12-22 in `tmux` 140×40 in a scratch git repo, with `pi-bolt --no-extensions -e src/index.ts --provider oncloud_ai --model anthropic-sub/claude-haiku-5-5 --thinking low`.
+The side chat asked `What is 2+2?`, then a bracketed paste of 12 lines went into its input box, and `Ctrl+B` sent it to the main thread.
+The last pasted line was `Reply with only the code word: PINEAPPLE-42`.
+
+| Build | Input box before `Ctrl+B` | Main thread |
+| --- | --- | --- |
+| Before the fix | `[paste #1 +13 lines]` | The user message started with `[paste #1 +13 lines]`, and the reply was `4`. The main agent and the handoff note did not get the pasted text. |
+| After the fix | `[paste #1 +13 lines]` | The user message held the 12 pasted lines, and the reply was `PINEAPPLE-42`. |
+
+Not tested: a draft with a paste marker in the input box when `Ctrl+C` stops a run. `Ctrl+C` stops a run only when the input box is empty, so a draft is there only if the user types while the stop waits.
