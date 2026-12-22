@@ -219,6 +219,7 @@ See [Side chat changes](docs/how-it-works.md#side-chat-changes) for the details.
 
 - **Interactive mode only.** In RPC, JSON, and print mode, the commands only show a warning.
 - **Each first question costs a full read.** The side chat has other tools than the main session, so the provider cannot reuse the prompt cache of the main session. The first run reads the whole conversation at full price.
+- **No cache warming.** A side chat does not keep its prompt cache warm while it waits, whatever your `cacheWarming` setting says. A question after the provider's cache expires reads the whole conversation at full price again.
 - **`bash` changes are not tracked.** When the reviewer allows `npm install`, `sed -i`, or `git checkout`, the main agent gets no note and no stop for the files that change.
 - **The reviewer adds time and cost.** Each high-risk call waits for one model call, which took about 1 to 3 seconds in the test runs.
 - **A small model can misread the main thread.** In tests of [pi-recap](https://github.com/Lazco-Corporation/pi-recap), small models sometimes reported a finished step as open. A side chat on a cheap model can describe the state of the main thread wrongly.

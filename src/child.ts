@@ -47,6 +47,19 @@ export interface ChildSessionInput {
   customTools: ToolDefinition[];
 }
 
+/**
+ * Turns off cache warming for a side chat, whatever the user's settings say.
+ *
+ * Warming keeps a side chat's prompt cache alive while it waits, with one paid request each time.
+ * Most side chats get no further question, so in real use the warming cost more than it saved.
+ * The getter is replaced instead of the setting, so a reload cannot turn warming back on, and the
+ * settings file stays as the user wrote it.
+ */
+export function withoutCacheWarming(settingsManager: SettingsManager): SettingsManager {
+  settingsManager.getCacheWarmingMode = () => "off";
+  return settingsManager;
+}
+
 /** Pi's built-in MCP, with the codemode and tool search tools that reach the MCP tools it does not declare. */
 function builtinMcpExtensions(): InlineExtension[] {
   return [
@@ -58,7 +71,7 @@ function builtinMcpExtensions(): InlineExtension[] {
 
 export async function createChildSession(input: ChildSessionInput): Promise<AgentSession> {
   const agentDir = getAgentDir();
-  const settingsManager = SettingsManager.create(input.cwd, agentDir, { projectTrusted: input.projectTrusted });
+  const settingsManager = withoutCacheWarming(SettingsManager.create(input.cwd, agentDir, { projectTrusted: input.projectTrusted }));
   const loader = new DefaultResourceLoader({
     cwd: input.cwd,
     agentDir,

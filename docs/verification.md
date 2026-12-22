@@ -437,3 +437,15 @@ After `/quit` and `pi-bolt -c`, the restored side chat got `What is the second c
 | All installed extensions, `pi-bolt -e src/index.ts`, with `/side:1` | The same replies. The file was 42 KB, mode `600`. |
 
 Not tested: a restored side chat whose fork point is gone from the main session. The unit tests cover its error.
+
+## No cache warming in a side chat
+
+Run on 2026-12-22 in `tmux` 160×45 with Pi-Bolt 1.6.0, the agent folder's `cacheWarming: "idle"`, and `pi-bolt --no-extensions -e <extension> --provider oncloud_ai --model anthropic-sub/claude-haiku-4-5 --thinking off`.
+Pi does not warm an Anthropic request with thinking on for this model, so the run used `--thinking off`.
+The main thread read five text files of about 44 KB each, so the side chat started with a context of 75,599 tokens.
+The side chat then ran `sleep 300`, which kept its run going past the 270-second warming time of a 300-second cache.
+
+| Build | `cache_warm` entries in the side chat file | Replies |
+| --- | --- | --- |
+| Before this change | 1, at 4 minutes 28 seconds, read 75,599 tokens | `DONE` |
+| This change | 0 | `DONE` |
